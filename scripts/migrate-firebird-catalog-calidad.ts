@@ -24,6 +24,8 @@ assertDatabaseEnvironment('CALIDAD', process.env.SQLSERVER_DB, process.env.FIREB
 const files = [
   '../database/migrations/20260902_24_create_firebird_organica_credential.sql',
   '../database/migrations/20260902_25_verify_firebird_organica_credential.sql',
+  '../database/migrations/20260913_26_add_firebird_organica_credential_rol_entidad.sql',
+  '../database/migrations/20260913_27_verify_firebird_organica_credential_rol_entidad.sql',
 ] as const;
 
 const { connectDatabase, closeDatabaseConnection } = await import('../src/db/mssql.js');
@@ -39,7 +41,7 @@ try {
     const lock = await new sql.Request(transaction).query(`
       DECLARE @Result INT;
       EXEC @Result=sys.sp_getapplock
-        @Resource=N'BICSN_CALIDAD_FIREBIRD_CATALOG_24_25',
+        @Resource=N'BICSN_CALIDAD_FIREBIRD_CATALOG_24_27',
         @LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=0;
       SELECT @Result AS LockResult;
     `);

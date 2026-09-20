@@ -49,6 +49,8 @@ const files = [
   'database/migrations/20260901_23_verify_nomina_staging_layout20_semantics.sql',
   'database/migrations/20260902_24_create_firebird_organica_credential.sql',
   'database/migrations/20260902_25_verify_firebird_organica_credential.sql',
+  'database/migrations/20260913_26_add_firebird_organica_credential_rol_entidad.sql',
+  'database/migrations/20260913_27_verify_firebird_organica_credential_rol_entidad.sql',
   'Dockerfile',
   'package.json',
   'package-lock.json',
