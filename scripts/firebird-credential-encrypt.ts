@@ -55,11 +55,11 @@ if (!password || !user) {
 
 const { encryptSecret } = await import('../src/shared/crypto/symmetric.js');
 const secretHex = encryptSecret(password, masterKey);
-if (!/^\d{1,2}$/.test(org0.trim()) || !/^\d{1,2}$/.test(org1.trim())) {
+if (!/^[A-Z0-9]{1,2}$/i.test(org0.trim()) || !/^[A-Z0-9]{1,2}$/i.test(org1.trim())) {
   throw new Error('FIREBIRD_CATALOG_ORGANICA_INVALIDA');
 }
-const normalizedOrg0 = org0.trim().padStart(2, '0');
-const normalizedOrg1 = org1.trim().padStart(2, '0');
+const normalizedOrg0 = org0.trim().toUpperCase().padStart(2, '0');
+const normalizedOrg1 = org1.trim().toUpperCase().padStart(2, '0');
 
 const updateSql = `
   UPDATE config.FirebirdOrganicaCredential

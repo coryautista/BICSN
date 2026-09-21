@@ -34,8 +34,8 @@ export class FirebirdOrganicaCredentialError extends Error {
 const cache = new Map<string, CacheEntry>();
 
 export function normalizeFirebirdOrg(value: string): string {
-  const normalized = String(value ?? '').trim();
-  if (!/^\d{1,2}$/.test(normalized)) {
+  const normalized = String(value ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{1,2}$/.test(normalized)) {
     throw new FirebirdOrganicaCredentialError(`Organica invalida: ${value}`, 'FIREBIRD_CATALOG_ORGANICA_INVALIDA');
   }
   return normalized.padStart(2, '0');
