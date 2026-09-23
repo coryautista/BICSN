@@ -22,6 +22,8 @@ Evitar aplicaciones parciales en Firebird cuando falla alguno de los procedimien
 11. Actualiza exclusivamente el `AfectacionId` ligado al intento y registra `TERMINADO`.
 12. El resultado se intenta guardar en SFTP sin alterar el resultado financiero si SFTP falla.
 
+Durante el paso 1, una consulta Firebird exitosa con cero filas para `GUARDERIAS`, `TRANSITORIO`, `AGUINALDO`, `PCP`, `PMP` o `HIP` se registra como `NOT_APPLICABLE` automatico. Esto representa una entidad sin movimientos de ese tipo y cuenta como fuente completa. La evidencia usa `Consulta {PROCEDIMIENTO} sin filas para {CONTEXTO}`. Una falla tecnica de consulta no se convierte en ausencia y detiene la orquestacion. Los cuatro fondos nominales siempre deben estar completos.
+
 Los eventos `BA_MOVIMIENTO` no forman parte de este proceso. Aplicar QNA no los crea, recupera ni modifica. Sin TXT, la captura nominal conserva la resolución existente por `INTERNO` desde `ORPERSONAL`.
 
 La aplicación de movimientos de afiliados también queda fuera de este proceso. Se finaliza mediante su endpoint en un momento anterior e independiente, donde se generan las filas REVISA 1, 3, 4 y 5, incluso con cero movimientos. Aplicar QNA no vuelve a aplicar esos movimientos y el worker REVISA posterior no recalcula ni modifica esas cuatro filas; únicamente completa los demás conceptos del reporte.

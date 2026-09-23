@@ -133,7 +133,7 @@ La identidad V5 es coherente como conjunto: filas antiguas tienen las cuatro col
 - `EmpleadoClave` es exclusivamente el `Interno` convertido a texto.
 - El orden se obtiene por hash de clave, hash de payload y ordinal canonico final.
 - Filas identicas conservan multiplicidad, hashes iguales y ordenes distintos.
-- Una fuente sin filas queda `EMPTY`; no recibe aprobacion `NOT_APPLICABLE` automatica.
+- La captura conserva una fuente sin filas como `EMPTY`. Al construir el candidato oficial, las seis fuentes auxiliares pueden convertirse automaticamente a `NOT_APPLICABLE` si la consulta Firebird termino correctamente y devolvio cero filas.
 
 Las listas exactas de campos se mantienen en:
 
@@ -192,7 +192,11 @@ El escritor V5 adquiere el lock de ambito antes de capturar y persiste Snapshot 
 
 FAI se consulta una vez mediante `AP_S_FONDOS` durante la captura y se integra por `Interno`. Faltantes, duplicados o identidades adicionales bloquean la captura.
 
-Una fuente `EMPTY` solo puede convertirse a `NOT_APPLICABLE` mediante aprobacion administrativa explicita por dominio, con motivo, evidencia y usuario autenticado. No existe aprobacion automatica por ausencia de filas.
+Las seis fuentes auxiliares (`GUARDERIAS`, `TRANSITORIO`, `AGUINALDO`, `PCP`, `PMP` e `HIP`) pueden no tener movimientos para una entidad y quincena. Cuando la consulta Firebird termina correctamente con cero filas, el candidato las convierte automaticamente de `EMPTY` a `NOT_APPLICABLE`, con `NotApplicableAprobado=1`, `AprobadoPor=AUTOMATICO` y evidencia `Consulta {PROCEDIMIENTO} sin filas para {CONTEXTO}`.
+
+La ausencia automatica exige cero registros, cero detalles, `HashFuente=NULL`, `ErrorCode=NULL`, fuente Firebird e identificador valido. Errores de conexion, permisos, timeout o ejecucion no se interpretan como ausencia y bloquean la captura. Los cuatro fondos (`AHORRO`, `VIVIENDA`, `PRESTACIONES` y `CAIR`) permanecen obligatorios y no participan en esta politica.
+
+La aprobacion administrativa explicita sigue disponible para una fuente auxiliar `EMPTY`; requiere motivo, evidencia y usuario autenticado con rol administrativo. Si se proporciona, prevalece sobre la evidencia automatica. Nunca se permite declarar `NOT_APPLICABLE` una fuente con filas.
 
 La aprobacion automatica inicial del Snapshot V2 se registra una sola vez. Una aprobacion vigente bajo la politica actual se reutiliza; una decision `OBSERVADO` o una aprobacion bajo una politica desactualizada exige una nueva aprobacion explicita.
 

@@ -25,6 +25,7 @@ import type {
 } from '../../domain/entities/QnaAppliedRead.js';
 import { qnaFail } from '../../domain/errors.js';
 import { calculateCanonicalHash, calculateQnaHash, validateQnaCandidate } from '../../domain/services/LiquidacionQnaContracts.js';
+import { isValidAutomaticNotApplicableSource } from '../../domain/services/QnaAutomaticNotApplicablePolicy.js';
 import { validateQnaPromotion } from '../../domain/services/QnaPromotionPolicy.js';
 import { fundProjection } from '../../domain/services/QnaOfficialSnapshotV5Factory.js';
 import { acquireQnaScopeLock } from '../../../../db/qnaScopeLock.js';
@@ -1699,7 +1700,8 @@ export class LiquidacionQnaRepository implements ILiquidacionQnaRepository {
 
   private async insertCandidate(transaction: Transaction, input: CreateQnaCandidateInput): Promise<CreateQnaCandidateResult> {
     for (const source of input.fuentes) {
-      if (source.estado === 'NOT_APPLICABLE' && source.aprobadoPor !== input.usuarioId) {
+      if (source.estado === 'NOT_APPLICABLE' && source.aprobadoPor !== input.usuarioId
+          && !isValidAutomaticNotApplicableSource(source)) {
         qnaFail('La aprobacion NOT_APPLICABLE debe pertenecer al usuario autenticado', 'QNA_NOT_APPLICABLE_USUARIO_INVALIDO', 400);
       }
     }

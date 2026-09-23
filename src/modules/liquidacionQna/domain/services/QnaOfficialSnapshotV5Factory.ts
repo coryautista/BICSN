@@ -10,6 +10,7 @@ import type {
 } from '../entities/LiquidacionQna.js';
 import type { CapturedQnaFundRow, QnaFundDomain, QnaTenDomainCapture } from '../entities/QnaTenDomainCapture.js';
 import { calculateCanonicalHash, calculateQnaEmployeeDetailHash } from './LiquidacionQnaContracts.js';
+import { approveEmptyAuxiliarySource } from './QnaAutomaticNotApplicablePolicy.js';
 
 export type QnaOfficialSnapshotV5 = {
   snapshotV2: SnapshotCalculoV2Input;
@@ -97,7 +98,7 @@ export class QnaOfficialSnapshotV5Factory {
     }
     return Object.entries(capture.auxiliares).map(([domain, captured]) => {
       const approval = byDomain.get(domain);
-      if (!approval) return { ...captured.source };
+      if (!approval) return approveEmptyAuxiliarySource(captured.source, captured.details.length);
       if (captured.source.estado !== 'EMPTY' || captured.details.length !== 0) {
         throw new Error(`QNA_NOT_APPLICABLE_FUENTE_NO_VACIA:${domain}`);
       }

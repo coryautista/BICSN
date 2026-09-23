@@ -144,6 +144,19 @@ Riesgo aceptado: el principal runtime actual `usrISSSSPEA` pertenece a `db_owner
 - [x] Aplicar y reaplicar la migracion exclusivamente en Desarrollo sin modificar filas.
 - [x] Registrar el commit funcional `2e61284`.
 
+## Ajuste operativo Q16: auxiliares sin movimientos
+
+El 2026-09-22 se formalizo que una entidad puede no tener movimientos en cualquiera de los seis dominios auxiliares: `GUARDERIAS`, `TRANSITORIO`, `AGUINALDO`, `PCP`, `PMP` e `HIP`.
+
+- Una consulta Firebird exitosa con cero filas se convierte de `EMPTY` a `NOT_APPLICABLE` durante la construccion del candidato.
+- La evidencia se registra como `Consulta {PROCEDIMIENTO} sin filas para {CONTEXTO}` y `AprobadoPor=AUTOMATICO`.
+- Errores de conexion, permisos, timeout o ejecucion continúan bloqueando la captura; no equivalen a cero filas.
+- Los cuatro fondos nominales permanecen obligatorios.
+- Las aprobaciones explicitas siguen requiriendo rol administrativo y prevalecen cuando se proporcionan.
+- Las revisiones incompletas previas se conservan; un reintento con la nueva politica genera una revision con hash nuevo.
+
+El ajuste responde al snapshot Q16 de Calidad que quedo `INCOMPLETO` con 8/10 fuentes porque `AGUINALDO` y `TRANSITORIO` devolvieron cero filas. Q15 ya conservaba el precedente de evidencia `AUTOMATICO` para esas ausencias.
+
 ## Evidencia de la Fase 6
 
 - [x] Capturar FAI una vez mediante `AP_S_FONDOS` y exigir igualdad exacta de `Interno`.
@@ -153,7 +166,7 @@ Riesgo aceptado: el principal runtime actual `usrISSSSPEA` pertenece a `db_owner
 - [x] Calcular hashes independientes para Ahorro, Vivienda, Prestaciones y CAIR.
 - [x] Excluir UUID, fecha de captura e IDs SQL de los hashes semanticos.
 - [x] Reagrupar evidencia auxiliar por `EmpleadoClave` y validarla contra cada proyeccion.
-- [x] Exigir aprobacion administrativa explicita para convertir `EMPTY` en `NOT_APPLICABLE`.
+- [x] Exigir aprobacion administrativa explicita para convertir `EMPTY` en `NOT_APPLICABLE` (regla historica sustituida por el ajuste Q16 documentado abajo).
 - [x] Aprobar Snapshot V2 una sola vez y bloquear reemplazo automatico de `OBSERVADO`.
 - [x] Verificar reintentos idempotentes y rollback total en Desarrollo.
 - [x] Registrar el commit funcional `1b484ed`.
@@ -167,7 +180,7 @@ Riesgo aceptado: el principal runtime actual `usrISSSSPEA` pertenece a `db_owner
 - [x] Definir payload V1 completo en `snake_case`, con fechas ISO, nulls y D6.
 - [x] Preservar filas repetidas, multiplicidad, hashes y orden canonico.
 - [x] Congelar recursivamente el agregado y prohibir relecturas posteriores.
-- [x] Dejar fuentes vacias como `EMPTY` sin aprobacion automatica.
+- [x] Dejar fuentes vacias como `EMPTY` durante la captura (la construccion del candidato aplica la politica automatica vigente).
 - [x] Fijar `AP_S_HIP_QNA` como fuente HIP de la captura automatica actual.
 - [x] Aprobar build, pruebas puras, orquestacion y revision sin bloqueos.
 - [x] Corregir la asociacion indebida entre quincenas legacy y `AP_S_COMP_QNA`: este procedimiento solo corresponde a `computadora_antigua=true`, validacion aun no incorporada a la captura automatica.

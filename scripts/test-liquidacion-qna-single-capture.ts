@@ -6,6 +6,7 @@ process.env.FIREBIRD_DATABASE = '/db/db/dbRestaura.fdb';
 const { CaptureQnaTenDomainsQuery } = await import('../src/modules/liquidacionQna/application/queries/CaptureQnaTenDomainsQuery.js');
 const { QNA_AUXILIARY_PAYLOAD_V1_FIELDS } = await import('../src/modules/liquidacionQna/domain/services/QnaAuxiliaryPayloadV1.js');
 const { QnaOfficialSnapshotV5Factory } = await import('../src/modules/liquidacionQna/domain/services/QnaOfficialSnapshotV5Factory.js');
+const { isValidAutomaticNotApplicableSource } = await import('../src/modules/liquidacionQna/domain/services/QnaAutomaticNotApplicablePolicy.js');
 const { calculateQnaEmployeeDetailHash, calculateQnaHash, validateQnaCandidate } = await import('../src/modules/liquidacionQna/domain/services/LiquidacionQnaContracts.js');
 const { calcularSnapshotCalculoV2Hash } = await import('../src/modules/aportacionesFondos/domain/services/SnapshotCalculoV2Hasher.js');
 const { LiquidacionQnaError } = await import('../src/modules/liquidacionQna/domain/errors.js');
@@ -205,6 +206,14 @@ const emptyCapture = await new CaptureQnaTenDomainsQuery(emptyRepo as any).execu
 });
 assert.equal(emptyCapture.auxiliares.PMP.source.estado, 'EMPTY');
 assert.equal(emptyCapture.auxiliares.PMP.source.notApplicableAprobado, false);
+const automaticallyApprovedEmpty = new QnaOfficialSnapshotV5Factory().create(emptyCapture);
+const automaticPmp = automaticallyApprovedEmpty.candidate.fuentes.find((source) => source.dominio === 'PMP')!;
+assert.equal(automaticPmp.estado, 'NOT_APPLICABLE');
+assert.equal(automaticPmp.aprobadoPor, 'AUTOMATICO');
+assert.equal(automaticPmp.evidencia, 'Consulta AP_S_VIV sin filas para 1526:04:24');
+assert.equal(isValidAutomaticNotApplicableSource(automaticPmp), true);
+assert.equal(isValidAutomaticNotApplicableSource({ ...automaticPmp, evidencia: 'evidencia falsificada' }), false);
+assert.equal(validateQnaCandidate({ ...automaticallyApprovedEmpty.candidate, snapshotCalculoV2Id: '11' }).completas, 10);
 const approvedEmpty = new QnaOfficialSnapshotV5Factory().create(emptyCapture, [{
   dominio: 'PMP', motivo: 'No aplica al periodo', evidencia: 'Acta administrativa 2026-15'
 }]);
@@ -212,6 +221,26 @@ const approvedPmp = approvedEmpty.candidate.fuentes.find((source) => source.domi
 assert.equal(approvedPmp.estado, 'NOT_APPLICABLE');
 assert.equal(approvedPmp.aprobadoPor, '99');
 assert.match(approvedPmp.evidencia!, /MOTIVO: No aplica al periodo/);
+
+const allEmptyCapture = await new CaptureQnaTenDomainsQuery({
+  obtenerAportacionesCompletas: async () => fondos,
+  obtenerFondosFai: async () => [{ interno: 1, rfc: 'RFC1', faiD6: '8.000000' }],
+  obtenerAportacionGuarderias: async () => [],
+  obtenerPensionNominaTransitorio: async () => [],
+  obtenerAguinaldo: async () => [],
+  obtenerPrestamos: async () => [],
+  obtenerPrestamosMedianoPlazo: async () => [],
+  obtenerPrestamosHipotecarios: async () => [],
+} as any).execute({
+  entidadId: 1, anio: 2026, quincena: 16,
+  organica0: '04', organica1: '24', organica2: '01', organica3: '01',
+  ambiente: 'CALIDAD', usuarioId: '99'
+});
+const allEmptyOfficial = new QnaOfficialSnapshotV5Factory().create(allEmptyCapture);
+const auxiliarySources = allEmptyOfficial.candidate.fuentes.slice(4);
+assert.equal(auxiliarySources.length, 6);
+assert(auxiliarySources.every((source) => isValidAutomaticNotApplicableSource(source)));
+assert.equal(validateQnaCandidate({ ...allEmptyOfficial.candidate, snapshotCalculoV2Id: '12' }).completas, 10);
 assert.throws(() => new QnaOfficialSnapshotV5Factory().create(capture, [{
   dominio: 'PMP', motivo: 'No aplica', evidencia: 'Acta'
 }]), /QNA_NOT_APPLICABLE_FUENTE_NO_VACIA/);
