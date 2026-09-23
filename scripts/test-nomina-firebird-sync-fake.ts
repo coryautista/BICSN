@@ -17,7 +17,8 @@ class FakeTx {
   constructor(
     private conflictTable?: 'APLICADO' | 'TODOS' | 'RESUMEN',
     private failInsert = false,
-    private identificationCount = 1
+    private identificationCount = 1,
+    private storedDate?: Date
   ) {}
   async query(sql: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
     this.calls.push(sql);
@@ -58,8 +59,8 @@ class FakeTx {
     else if (sql.startsWith('DELETE FROM AP_D_ORIGEN_TODOS')) this.status = 'EMPTY';
     else if (sql.startsWith('DELETE FROM AP_D_ORIGEN_RESUMEN')) this.summary = false;
     else if (sql.startsWith('UPDATE AP_D_ORIGEN_TODOS')) this.status = 'P';
-    else if (sql.startsWith('UPDATE AP_D_ORIGEN_RESUMEN')) { this.summary = true; this.summaryDate = params.at(-4) as Date; }
-    else if (sql.startsWith('INSERT INTO AP_D_ORIGEN_RESUMEN')) { this.summary = true; this.summaryDate = params.at(-1) as Date; }
+    else if (sql.startsWith('UPDATE AP_D_ORIGEN_RESUMEN')) { this.summary = true; this.summaryDate = this.storedDate ?? params.at(-4) as Date; }
+    else if (sql.startsWith('INSERT INTO AP_D_ORIGEN_RESUMEN')) { this.summary = true; this.summaryDate = this.storedDate ?? params.at(-1) as Date; }
     else throw new Error(`FAKE_EXECUTE_NO_ESPERADO: ${sql}`);
     return [];
   }
@@ -93,11 +94,13 @@ for (const table of ['TODOS', 'RESUMEN'] as const) {
   assert(tx.calls.some((call) => call.startsWith('DELETE FROM AP_D_ORIGEN_RESUMEN')));
 }
 
-const successfulTx = new FakeTx();
+const firebirdSummaryDate = new Date(2026, 7, 12, 18, 30, 0);
+const successfulTx = new FakeTx(undefined, false, 1, firebirdSummaryDate);
 const success = await new NominaLayout20FirebirdSyncService(runner(successfulTx)).sincronizar(input);
 assert.equal(success.outcome, 'COMMIT_CONFIRMADO', String(success.error));
 assert.equal(success.value?.detallesP, 1);
-assert.equal(successfulTx.summaryDate, fechaResumen);
+assert.equal(successfulTx.summaryDate, firebirdSummaryDate);
+assert.equal(success.value?.fechaResumen, firebirdSummaryDate, 'La evidencia debe usar FMOV_ALT almacenado por Firebird');
 const order = ["STATUS = 'A'", 'COUNT(*) AS TOTAL FROM AP_D_ORIGEN_TODOS', 'AP_D_ORIGEN_RESUMEN WHERE PERIODO', 'FROM PERSONAL P', 'INSERT INTO AP_D_ORIGEN_TODOS', "SUM(CASE WHEN STATUS = 'N'", 'UPDATE AP_D_ORIGEN_TODOS', 'AP_DN_FONDOS', 'INSERT INTO AP_D_ORIGEN_RESUMEN', 'SELECT FA_SA'];
 let previous = -1;
 for (const fragment of order) { const index = successfulTx.calls.findIndex((call, callIndex) => callIndex > previous && call.includes(fragment)); assert(index > previous, `Orden inválido para ${fragment}`); previous = index; }
@@ -120,7 +123,8 @@ assert.equal(successfulTx.detailParams?.[49], 0, 'QUINQBCOT no tiene fuente TXT 
 assert(successfulTx.calls.some((call) => call.includes('CLASE <> 4')));
 assert(successfulTx.calls.some((call) => call.includes('CLASE = 4')));
 
-const repairTx = new FakeTx();
+const repairedSummaryDate = new Date(2026, 7, 12, 18, 45, 0);
+const repairTx = new FakeTx(undefined, false, 1, repairedSummaryDate);
 repairTx.status = 'P';
 repairTx.summary = true;
 repairTx.summaryDate = new Date(2026, 7, 1);
@@ -128,7 +132,8 @@ const repair = await new NominaLayout20FirebirdSyncService(runner(repairTx)).cor
 assert.equal(repair.outcome, 'COMMIT_CONFIRMADO', String(repair.error));
 assert(repairTx.calls.some((call) => call.startsWith('UPDATE AP_D_ORIGEN_TODOS')));
 assert(repairTx.calls.some((call) => call.startsWith('UPDATE AP_D_ORIGEN_RESUMEN')));
-assert.equal(repairTx.summaryDate, fechaResumen);
+assert.equal(repairTx.summaryDate, repairedSummaryDate);
+assert.equal(repair.value?.fechaResumen, repairedSummaryDate, 'La reparación debe aceptar FMOV_ALT almacenado por Firebird');
 assert(!repairTx.calls.some((call) => call.startsWith('DELETE')));
 
 const rollback = await new NominaLayout20FirebirdSyncService(runner(new FakeTx(undefined, true))).sincronizar(input);

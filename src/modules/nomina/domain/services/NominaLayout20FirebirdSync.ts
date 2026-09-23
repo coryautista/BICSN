@@ -19,6 +19,7 @@ export interface NominaLayout20FirebirdSyncEvidence {
   detallesEsperados: number;
   detallesP: number;
   resumenes: 1;
+  fechaResumen: Date;
   totales: Record<string, number>;
 }
 

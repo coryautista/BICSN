@@ -100,8 +100,8 @@ export class NominaLayout20FirebirdSyncService {
     for (const key of SUMMARY_NUMERIC_COLUMNS) {
       if (money(number(summary[0], key)) !== money(totals[key] ?? 0)) throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_TOTALES_INCONSISTENTES', `El campo ${key} no concilia.`);
     }
-    assertSummaryDate(summary[0], fechaResumen);
-    return { periodo: lote.periodo, detallesEsperados: input.registros.length, detallesP: final.p, resumenes: 1, totales: totals };
+    const fechaResumenAlmacenada = storedSummaryDate(summary[0]);
+    return { periodo: lote.periodo, detallesEsperados: input.registros.length, detallesP: final.p, resumenes: 1, fechaResumen: fechaResumenAlmacenada, totales: totals };
   }
 
   private async corregirPendientesEnTransaccion(tx: FirebirdTx, input: NominaLayout20FirebirdSyncInput, lote: Lote): Promise<NominaLayout20FirebirdSyncEvidence> {
@@ -126,8 +126,8 @@ export class NominaLayout20FirebirdSyncService {
     for (const key of SUMMARY_UPDATABLE_NUMERIC_COLUMNS) {
       if (money(number(summary[0], key)) !== money(totals[key] ?? 0)) throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_TOTALES_INCONSISTENTES', `El campo ${key} no concilia.`);
     }
-    assertSummaryDate(summary[0], fechaResumen);
-    return { periodo: lote.periodo, detallesEsperados: input.registros.length, detallesP: final.p, resumenes: 1, totales: totals };
+    const fechaResumenAlmacenada = storedSummaryDate(summary[0]);
+    return { periodo: lote.periodo, detallesEsperados: input.registros.length, detallesP: final.p, resumenes: 1, fechaResumen: fechaResumenAlmacenada, totales: totals };
   }
 }
 
@@ -278,15 +278,11 @@ function value(row: Record<string, unknown> | undefined, key: string): unknown {
 function number(row: Record<string, unknown> | undefined, key: string): number { return Number(value(row, key) ?? 0); }
 function money(value: number): number { return Math.round(value * 100); }
 function summaryDate(input: NominaLayout20FirebirdSyncInput): Date { return input.fechaResumen ?? new Date(); }
-function assertSummaryDate(row: Record<string, unknown>, expected: Date): void {
+function storedSummaryDate(row: Record<string, unknown>): Date {
   const actualValue = value(row, 'FMOV_ALT');
   const actual = actualValue instanceof Date ? actualValue : new Date(String(actualValue ?? ''));
-  if (!Number.isFinite(actual.getTime()) || localDateTime(actual) !== localDateTime(expected)) {
-    throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_FECHA_RESUMEN_INCONSISTENTE');
-  }
-}
-function localDateTime(date: Date): string {
-  return [date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds()].join('-');
+  if (!Number.isFinite(actual.getTime())) throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_FECHA_RESUMEN_INVALIDA');
+  return actual;
 }
 async function aggregate(tx: FirebirdTx, name: string, sql: string, params: unknown[]) {
   try {
