@@ -6,11 +6,15 @@ import { GuardarHistoricoAportaciones, GuardarHistoricoRetenciones } from '../..
 export interface GuardarHistoricoAportacionesResult {
   procesados: string[];
   totalRegistros: Record<string, number>;
+  omitido?: boolean;
+  razon?: string;
 }
 
 export interface GuardarHistoricoRetencionesResult {
   procesados: string[];
   totalRegistros: Record<string, number>;
+  omitido?: boolean;
+  razon?: string;
 }
 
 export interface HistoricoAportacionesResult {

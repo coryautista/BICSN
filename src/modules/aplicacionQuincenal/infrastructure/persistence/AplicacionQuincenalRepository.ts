@@ -795,12 +795,26 @@ export class AplicacionQuincenalRepository implements IAplicacionQuincenalReposi
       if (!referencia) {
         throw new Error('APLICACION_QUINCENAL_SIN_REFERENCIA');
       }
-      await this.assertNoOfficialV5LegacyScope(
+      const estadoAportacionesV5 = await this.resolverEstadoAportacionesV5(
         referencia.clave_organica_0,
         referencia.clave_organica_1,
         referencia.anio,
-        referencia.quincena
+        referencia.quincena,
+        String((req as any).user?.sub || referencia.usuario_id || 'system')
       );
+      if (estadoAportacionesV5.omitido) {
+        logger.info({
+          ...logContext,
+          snapshotId: estadoAportacionesV5.snapshotId,
+          razon: estadoAportacionesV5.razon
+        }, 'Histórico de aportaciones omitido: snapshot V5 oficial ya proyectado');
+        return {
+          procesados: [],
+          totalRegistros: {},
+          omitido: true,
+          razon: estadoAportacionesV5.razon
+        };
+      }
       const periodo = `${String(referencia.quincena).padStart(2, '0')}${String(referencia.anio).slice(-2)}`;
       const snapshotRevision = await this.calcularSnapshotAplicacionRevision(
         referencia.clave_organica_0,
@@ -1013,6 +1027,68 @@ export class AplicacionQuincenalRepository implements IAplicacionQuincenalReposi
         WHERE p.Organica0=@Org0 AND p.Organica1=@Org1 AND p.Anio=@Anio AND p.Quincena=@Quincena
           AND s.VersionEsquema>=5;`);
     if (result.recordset.length > 0) throw new Error('QNA_V5_LEGACY_WRITE_REQUIERE_PROYECTOR');
+  }
+
+  /**
+   * Resuelve el trato de un snapshot V5 oficial para el escritor legacy de aportaciones.
+   * - Sin snapshot V5 oficial: ruta legacy normal.
+   * - V5 con proyección legacy COMPLETE: omitido (idempotente, sin escrituras).
+   * - V5 sin proyección completa: ejecuta spProyectarLegacyDesdeSnapshotV5 y omite el body-driven.
+   */
+  private async resolverEstadoAportacionesV5(
+    org0: string,
+    org1: string,
+    anio: number,
+    quincena: number,
+    usuarioId: string
+  ): Promise<{ omitido: boolean; razon: string; snapshotId: string }> {
+    const pool = await getPool();
+    const snapshot = await pool.request()
+      .input('Org0', sql.Char(2), org0)
+      .input('Org1', sql.Char(2), org1)
+      .input('Anio', sql.Int, anio)
+      .input('Quincena', sql.Int, quincena)
+      .query(`SELECT TOP(1) s.LiquidacionSnapshotId
+        FROM liquidacion.QnaProceso p
+        JOIN liquidacion.QnaSnapshotOficialActual o ON o.QnaProcesoId=p.QnaProcesoId
+        JOIN liquidacion.QnaSnapshot s ON s.LiquidacionSnapshotId=o.LiquidacionSnapshotId
+        WHERE p.Organica0=@Org0 AND p.Organica1=@Org1 AND p.Anio=@Anio AND p.Quincena=@Quincena
+          AND s.VersionEsquema>=5
+        ORDER BY s.LiquidacionSnapshotId DESC;`);
+    if (snapshot.recordset.length === 0) {
+      return { omitido: false, razon: 'RUTA_LEGACY', snapshotId: '' };
+    }
+    const snapshotId = String(snapshot.recordset[0].LiquidacionSnapshotId);
+    const reconciliacion = await pool.request()
+      .input('Id', sql.BigInt, snapshotId)
+      .query(`
+        SELECT COUNT_BIG(*) AS Total,
+          COALESCE(SUM(CASE WHEN Estado<>'COMPLETE' THEN 1 ELSE 0 END), 0) AS NoComplete
+        FROM liquidacion.QnaLegacyReconciliacion
+        WHERE QnaLegacyProjectionId = (
+          SELECT TOP(1) QnaLegacyProjectionId
+          FROM liquidacion.QnaLegacyProjection
+          WHERE LiquidacionSnapshotId=@Id
+          ORDER BY QnaLegacyProjectionId DESC
+        );
+      `);
+    const total = Number(reconciliacion.recordset[0]?.Total ?? 0);
+    const noComplete = Number(reconciliacion.recordset[0]?.NoComplete ?? 0);
+    if (total > 0 && noComplete === 0) {
+      return { omitido: true, razon: 'SNAPSHOT_V5_YA_PROYECTADO', snapshotId };
+    }
+    if (!env.qna.legacyDualWriteEnabled) {
+      throw new Error('QNA_V5_LEGACY_WRITE_REQUIERE_PROYECTOR');
+    }
+    const proyeccion = await pool.request()
+      .input('LiquidacionSnapshotId', sql.BigInt, snapshotId)
+      .input('UsuarioId', sql.NVarChar(100), usuarioId)
+      .execute('liquidacion.spProyectarLegacyDesdeSnapshotV5');
+    const estadoProyeccion = String(proyeccion.recordset?.[0]?.Estado ?? 'ERROR');
+    if (!['COMPLETE', 'WARNING'].includes(estadoProyeccion)) {
+      throw new Error(`QNA_V5_PROYECCION_INVALIDA:${estadoProyeccion}`);
+    }
+    return { omitido: true, razon: 'SNAPSHOT_V5_PROYECCION_GENERADA', snapshotId };
   }
 
   private async prepararSnapshotCalculoV2(
@@ -2000,6 +2076,26 @@ export class AplicacionQuincenalRepository implements IAplicacionQuincenalReposi
     const totalRegistros: Record<string, number> = {};
 
     try {
+      const referenciaRetenciones = data.prestamosCortoPlazo?.header
+        || data.prestamosMedianoPlazo?.header
+        || data.prestamosHipotecarios?.header;
+      if (referenciaRetenciones) {
+        const estadoRetencionesV5 = await this.resolverEstadoRetencionesV5(referenciaRetenciones);
+        if (estadoRetencionesV5.omitido) {
+          logger.info({
+            ...logContext,
+            snapshotId: referenciaRetenciones.liquidacion_snapshot_id,
+            razon: estadoRetencionesV5.razon
+          }, 'Histórico de retenciones omitido: snapshot V5 ya proyectado');
+          return {
+            procesados: [],
+            totalRegistros: {},
+            omitido: true,
+            razon: estadoRetencionesV5.razon
+          };
+        }
+      }
+
       await withDbContext(req, async (tx) => {
         // Procesar PrestamosCortoPlazo
         if (data.prestamosCortoPlazo) {
@@ -2535,6 +2631,50 @@ export class AplicacionQuincenalRepository implements IAplicacionQuincenalReposi
         AplicacionQuincenalErrorCode.VALIDATION_ERROR
       );
     }
+  }
+
+  /**
+   * Resuelve el trato de un snapshot V5 para el escritor legacy de retenciones.
+   * - Snapshot inexistente o < 5: ruta legacy normal.
+   * - V5 con lotes en RetencionHistoricoLoteV3: omitido (idempotente, sin escrituras).
+   * - V5 sin lotes: ejecuta spProyectarRetencionesV3DesdeSnapshotV5 y omite el body-driven.
+   */
+  private async resolverEstadoRetencionesV5(header: {
+    liquidacion_snapshot_id: number;
+    clave_organica_0: string;
+    clave_organica_1: string;
+    quincena: number;
+    anio: number;
+    usuario_id?: string;
+  }): Promise<{ omitido: boolean; razon: string }> {
+    const pool = await getPool();
+    const snapshot = await pool.request()
+      .input('Id', sql.BigInt, header.liquidacion_snapshot_id)
+      .input('Organica0', sql.Char(2), header.clave_organica_0.padStart(2, '0'))
+      .input('Organica1', sql.Char(2), header.clave_organica_1.padStart(2, '0'))
+      .input('Quincena', sql.TinyInt, header.quincena)
+      .input('Anio', sql.SmallInt, header.anio)
+      .query(`
+        SELECT s.VersionEsquema,
+          (SELECT COUNT_BIG(*) FROM retenciones.RetencionHistoricoLoteV3 h
+            WHERE h.LiquidacionSnapshotId = s.LiquidacionSnapshotId) AS Lotes
+        FROM liquidacion.QnaSnapshot s
+        WHERE s.LiquidacionSnapshotId = @Id
+          AND s.Organica0 = @Organica0 AND s.Organica1 = @Organica1
+          AND s.Quincena = @Quincena AND s.Anio = @Anio;
+      `);
+    const row = snapshot.recordset[0];
+    if (!row || Number(row.VersionEsquema) < 5) {
+      return { omitido: false, razon: 'RUTA_LEGACY' };
+    }
+    if (Number(row.Lotes) > 0) {
+      return { omitido: true, razon: 'SNAPSHOT_V5_YA_PROYECTADO' };
+    }
+    await pool.request()
+      .input('LiquidacionSnapshotId', sql.BigInt, header.liquidacion_snapshot_id)
+      .input('UsuarioId', sql.NVarChar(100), String(header.usuario_id || 'system'))
+      .execute('retenciones.spProyectarRetencionesV3DesdeSnapshotV5');
+    return { omitido: true, razon: 'SNAPSHOT_V5_PROYECCION_GENERADA' };
   }
 
 }
