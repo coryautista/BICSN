@@ -69,6 +69,7 @@
     "test:movimiento:fechas": "tsx scripts/test-movimiento-fechas.ts",
     "test:liquidacion-qna": "tsx scripts/test-liquidacion-qna-contracts.ts",
     "test:liquidacion-qna:auto": "tsx scripts/test-liquidacion-qna-auto-orchestration.ts",
+    "test:periodo-trabajo-sync": "tsx scripts/test-periodo-trabajo-sync-contract.ts",
     "test:liquidacion-qna:capture": "tsx scripts/test-liquidacion-qna-single-capture.ts",
     "test:auth:organica-scope": "tsx scripts/test-organica-scope-policy.ts",
     "test:snapshot:quinquenio": "tsx scripts/test-snapshot-quinquenio-precedence.ts",

@@ -950,19 +950,21 @@ export async function aplicacionesQNARoutes(fastify: FastifyInstance) {
             .input('quincena', sql.TinyInt, quincena)
             .input('anio', sql.SmallInt, anio)
             .query(`
-              SELECT TOP 1 AfectacionId, Quincena, Anio, Accion, Resultado
-              FROM afec.BitacoraAfectacionOrg
-              WHERE Entidad = 'AFILIADOS' AND Org0 = @org0 AND Org1 = @org1
-                AND (Anio < @anio OR (Anio = @anio AND Quincena < @quincena))
-                AND (
-                  Accion <> 'TERMINADO'
-                  OR NOT EXISTS (
-                    SELECT 1 FROM pagos.LineaCapturaPeriodo l
-                    WHERE l.Org0 = @org0 AND l.Org1 = @org1
-                      AND l.Periodo = RIGHT('0' + CONVERT(VARCHAR(2), Quincena), 2) + RIGHT(CONVERT(VARCHAR(4), Anio), 2)
-                  )
+              WITH UltimaQnaAnterior AS (
+                SELECT TOP 1 AfectacionId, Quincena, Anio, Accion, Resultado
+                FROM afec.BitacoraAfectacionOrg
+                WHERE Entidad = 'AFILIADOS' AND Org0 = @org0 AND Org1 = @org1
+                  AND (Anio < @anio OR (Anio = @anio AND Quincena < @quincena))
+                ORDER BY Anio DESC, Quincena DESC, CreatedAt DESC
+              )
+              SELECT AfectacionId, Quincena, Anio, Accion, Resultado
+              FROM UltimaQnaAnterior b
+              WHERE b.Accion <> 'TERMINADO'
+                OR NOT EXISTS (
+                  SELECT 1 FROM pagos.LineaCapturaPeriodo l
+                  WHERE l.Org0 = @org0 AND l.Org1 = @org1
+                    AND l.Periodo = RIGHT('0' + CONVERT(VARCHAR(2), b.Quincena), 2) + RIGHT(CONVERT(VARCHAR(4), b.Anio), 2)
                 )
-              ORDER BY Anio DESC, Quincena DESC, CreatedAt DESC
             `);
           if (anteriorPendiente.recordset.length > 0) {
             await transaction.rollback();
