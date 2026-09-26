@@ -615,7 +615,7 @@ Después de cerrar Desarrollo se requerirá autorización explícita para cada a
    - Usar exclusivamente una QNA nueva por flujo normal.
 2. Producción:
    - Ejecutar preflight separado.
-   - Confirmar `SII-ISSSSPEA-PROD` con `/db/db/dbQna1326.fdb`.
+   - Confirmar `SII-ISSSSPEA-PROD` y preguntar el destino Firebird: `AFILIADOS` (`10.20.1.8:3050:Afiliados`) o reversión `QNA1326` (`10.20.1.9:3050:/db/db/dbQna1326.fdb`).
    - Desplegar sin reprocesar históricos.
    - Monitorear la primera carga y aplicación.
 

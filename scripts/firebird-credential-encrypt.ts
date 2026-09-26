@@ -17,20 +17,23 @@ const roleEnvName = argumentValue('role-env') ?? 'FIREBIRD_ROLE';
 const roleEntidadEnvName = argumentValue('role-entidad-env');
 
 if (!org0 || !org1) {
-  console.error('Uso: tsx scripts/firebird-credential-encrypt.ts --org0=04 --org1=24 [--environment=DESARROLLO|CALIDAD] [--password-env=FIREBIRD_PASSWORD] [--user-env=FIREBIRD_USER] [--role-env=FIREBIRD_ROLE] [--apply]');
+  console.error('Uso: tsx scripts/firebird-credential-encrypt.ts --org0=04 --org1=24 [--environment=DESARROLLO|CALIDAD|PRODUCCION] [--password-env=FIREBIRD_PASSWORD] [--user-env=FIREBIRD_USER] [--role-env=FIREBIRD_ROLE] [--apply]');
   process.exit(2);
 }
-if (environmentName !== 'DESARROLLO' && environmentName !== 'CALIDAD') {
-  throw new Error('FIREBIRD_CATALOG_ENVIRONMENT_INVALIDO: use DESARROLLO o CALIDAD');
+if (environmentName !== 'DESARROLLO' && environmentName !== 'CALIDAD' && environmentName !== 'PRODUCCION') {
+  throw new Error('FIREBIRD_CATALOG_ENVIRONMENT_INVALIDO: use DESARROLLO, CALIDAD o PRODUCCION');
 }
-const environment = environmentName as 'DESARROLLO' | 'CALIDAD';
-if (apply && environment === 'CALIDAD') {
-  const confirmed = process.argv.includes('--confirm-quality=SII-ISSSSPEA');
+const environment = environmentName as 'DESARROLLO' | 'CALIDAD' | 'PRODUCCION';
+if (apply && environment !== 'DESARROLLO') {
+  const expectedConfirmation = environment === 'CALIDAD'
+    ? '--confirm-quality=SII-ISSSSPEA'
+    : '--confirm-production=SII-ISSSSPEA-PROD';
+  const confirmed = process.argv.includes(expectedConfirmation);
   const backupReference = (
     argumentValue('backup-reference')
     ?? process.argv.slice(2).find((argument) => !argument.startsWith('--'))
   )?.trim();
-  if (!confirmed) throw new Error('CONFIRMACION_REQUERIDA:--confirm-quality=SII-ISSSSPEA');
+  if (!confirmed) throw new Error(`CONFIRMACION_REQUERIDA:${expectedConfirmation}`);
   if (!backupReference) throw new Error('RESPALDO_REQUERIDO: proporcione la referencia verificable como argumento final');
 }
 

@@ -6,7 +6,7 @@ Esta matriz es obligatoria. No combinar una base SQL Server con un archivo Fireb
 |---|---|---|---|
 | Desarrollo | `SII-ISSSSPEA-DES` | `/db/db/dbRestaura.fdb` | No |
 | Calidad | `SII-ISSSSPEA` | `/db/db/dbQna1426.fdb` | Sí, mediante `DEV_DIR` / `bicsn-des` |
-| Producción | `SII-ISSSSPEA-PROD` | `/db/db/dbQna1326.fdb` | Sí, mediante `PROD_DIR` / `bicsn-prod` |
+| Producción | `SII-ISSSSPEA-PROD` | Principal `Afiliados`; reversión `/db/db/dbQna1326.fdb` | Sí, mediante `PROD_DIR` / `bicsn-prod` |
 
 ## Reglas
 
@@ -23,14 +23,37 @@ npm run verify:database:environments
 
 La matriz reutilizable por código se encuentra en `src/config/databaseEnvironments.ts`.
 
+## Destinos Firebird de Producción
+
+| Selección | Uso | Host y puerto | Base |
+|---|---|---|---|
+| `AFILIADOS` | Principal vigente | `10.20.1.8:3050` | `Afiliados` |
+| `QNA1326` | Reversión autorizada | `10.20.1.9:3050` | `/db/db/dbQna1326.fdb` |
+
+Cada despliegue a Producción debe preguntar y registrar una de estas selecciones. No
+existe valor predeterminado. La selección configura conjuntamente
+`FIREBIRD_HOST`, `FIREBIRD_PORT` y `FIREBIRD_DATABASE`; no se permite combinar
+valores de destinos distintos.
+
 ## Despliegue
 
 El despliegue no copia las bases. Configura dos instancias del backend:
 
 - Calidad: `SII-ISSSSPEA` + `/db/db/dbQna1426.fdb`, puerto externo `8080`.
-- Producción: `SII-ISSSSPEA-PROD` + `/db/db/dbQna1326.fdb`, puerto externo `9090`.
+- Producción: `SII-ISSSSPEA-PROD` + el destino Firebird seleccionado explícitamente, puerto externo `9090`.
 
 La pareja de Desarrollo se configura localmente y queda fuera de ese despliegue.
+
+Para preparar o publicar Producción:
+
+```bat
+subir.bat preparar-produccion AFILIADOS
+subir.bat produccion CONFIRMAR-SII-ISSSSPEA-PROD AFILIADOS
+```
+
+Para una reversión controlada, sustituir `AFILIADOS` por `QNA1326`. Si el tercer
+argumento se omite al publicar, `subir.bat` pregunta el destino; una respuesta
+vacía o distinta de las dos opciones aborta el despliegue.
 
 ## Credenciales Firebird por organica
 

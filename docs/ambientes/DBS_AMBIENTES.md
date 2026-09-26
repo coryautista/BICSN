@@ -35,11 +35,8 @@ Regla operativa:
 
 ## Firebird
 
-Servidor:
-
-```text
-10.20.1.9:3050
-```
+Servidores: `10.20.1.9:3050` para Desarrollo, Calidad y la reversión productiva;
+`10.20.1.8:3050` para el destino productivo principal.
 
 Credenciales operativas actuales:
 
@@ -50,23 +47,25 @@ FIREBIRD_ROLE=R_DESARROLLO
 
 Uso por ambiente segun deploy actual:
 
-| Ambiente | Base Firebird |
-| --- | --- |
-| Local / Desarrollo | `/db/db/dbRestaura.fdb` |
-| Calidad / Capacitacion | `/db/db/dbQna1426.fdb` |
-| Produccion | `/db/db/dbQna1326.fdb` |
+| Ambiente | Host | Base Firebird |
+| --- | --- | --- |
+| Local / Desarrollo | `10.20.1.9:3050` | `/db/db/dbRestaura.fdb` |
+| Calidad / Capacitacion | `10.20.1.9:3050` | `/db/db/dbQna1426.fdb` |
+| Produccion principal (`AFILIADOS`) | `10.20.1.8:3050` | `Afiliados` |
+| Produccion reversión (`QNA1326`) | `10.20.1.9:3050` | `/db/db/dbQna1326.fdb` |
 
 Nota:
 
 - En local puede existir una linea comentada hacia una base de QNA; no debe usarse salvo prueba controlada.
-- Para deploy, `deploy_bicsn.template.sh` fuerza los valores de Firebird para calidad y produccion.
+- Para deploy, `deploy_bicsn.template.sh` fuerza los valores de Firebird para calidad y exige seleccionar `AFILIADOS` o `QNA1326` para produccion.
+- Antes de cada publicación productiva se debe preguntar el destino; no existe valor predeterminado.
 
 ## Backend desplegado
 
 | Ambiente | URL | Contenedor | SQL Server | Firebird |
 | --- | --- | --- | --- | --- |
 | Calidad / Capacitacion | `http://10.20.1.92:8080` | `bicsn-des-api` | `SII-ISSSSPEA` | `/db/db/dbQna1426.fdb` |
-| Produccion | `http://10.20.1.92:9090` | `bicsn-prod-api` | `SII-ISSSSPEA-PROD` | `/db/db/dbQna1326.fdb` |
+| Produccion | `http://10.20.1.92:9090` | `bicsn-prod-api` | `SII-ISSSSPEA-PROD` | Principal `10.20.1.8:3050:Afiliados`; reversión `10.20.1.9:3050:/db/db/dbQna1326.fdb` |
 
 ## SFTP
 

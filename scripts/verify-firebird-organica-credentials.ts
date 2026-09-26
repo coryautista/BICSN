@@ -9,10 +9,10 @@ function argumentValue(name: string): string | undefined {
 }
 
 const environmentName = (argumentValue('environment') ?? 'DESARROLLO').toUpperCase();
-if (environmentName !== 'DESARROLLO' && environmentName !== 'CALIDAD') {
-  throw new Error('FIREBIRD_CATALOG_ENVIRONMENT_INVALIDO: use DESARROLLO o CALIDAD');
+if (environmentName !== 'DESARROLLO' && environmentName !== 'CALIDAD' && environmentName !== 'PRODUCCION') {
+  throw new Error('FIREBIRD_CATALOG_ENVIRONMENT_INVALIDO: use DESARROLLO, CALIDAD o PRODUCCION');
 }
-const environment = environmentName as 'DESARROLLO' | 'CALIDAD';
+const environment = environmentName as 'DESARROLLO' | 'CALIDAD' | 'PRODUCCION';
 const target = DATABASE_ENVIRONMENTS[environment];
 process.env.SQLSERVER_DB = target.sqlDatabase;
 process.env.FIREBIRD_DATABASE = target.firebirdDatabase;

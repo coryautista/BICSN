@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { DATABASE_ENVIRONMENTS, assertDatabaseEnvironment } from '../src/config/databaseEnvironments.js';
+import {
+  DATABASE_ENVIRONMENTS,
+  assertDatabaseEnvironment,
+  requireProductionFirebirdTarget
+} from '../src/config/databaseEnvironments.js';
 
 const production = DATABASE_ENVIRONMENTS.PRODUCCION;
+const firebirdTarget = requireProductionFirebirdTarget(process.env.PRODUCTION_FIREBIRD_TARGET);
 process.env.SQLSERVER_DB = production.sqlDatabase;
-process.env.FIREBIRD_DATABASE = production.firebirdDatabase;
+process.env.FIREBIRD_HOST = firebirdTarget.host;
+process.env.FIREBIRD_PORT = String(firebirdTarget.port);
+process.env.FIREBIRD_DATABASE = firebirdTarget.database;
 assertDatabaseEnvironment('PRODUCCION', process.env.SQLSERVER_DB, process.env.FIREBIRD_DATABASE);
 
 const verificationFiles = [

@@ -4,8 +4,10 @@ import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { cwd } from 'node:process';
 import * as tar from 'tar';
+import { requireProductionFirebirdTarget } from '../src/config/databaseEnvironments.js';
 
 const root = cwd();
+const firebirdTarget = requireProductionFirebirdTarget(process.env.PRODUCTION_FIREBIRD_TARGET);
 const outputDirectory = join(root, 'dist-deploy', 'production');
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 const archiveName = `BICSN-produccion-${stamp}.tar.gz`;
@@ -46,11 +48,24 @@ const files = [
   'database/migrations/20260827_21_verify_nomina_txt_sync_ledger_staging.sql',
   'database/migrations/20260901_22_add_nomina_staging_layout20_semantics.sql',
   'database/migrations/20260901_23_verify_nomina_staging_layout20_semantics.sql',
+  'database/migrations/20260902_24_create_firebird_organica_credential.sql',
+  'database/migrations/20260902_25_verify_firebird_organica_credential.sql',
+  'database/migrations/20260913_26_add_firebird_organica_credential_rol_entidad.sql',
+  'database/migrations/20260913_27_verify_firebird_organica_credential_rol_entidad.sql',
   'Dockerfile',
   'package.json',
   'package-lock.json',
   'tsconfig.json',
 ];
+
+const dirtyPackageSources = execFileSync(
+  'git',
+  ['status', '--porcelain', '--untracked-files=all', '--', ...files],
+  { cwd: root, encoding: 'utf8' }
+).trim();
+if (dirtyPackageSources) {
+  throw new Error(`PRODUCTION_DEPLOY_REQUIERE_FUENTES_COMMITTEADAS:\n${dirtyPackageSources}`);
+}
 
 await mkdir(outputDirectory, { recursive: true });
 await rm(stagingDirectory, { recursive: true, force: true });
@@ -68,6 +83,12 @@ try {
   await writeFile(join(stagingDirectory, 'Dockerfile'), committedDockerfile);
   await writeFile(join(stagingDirectory, 'RELEASE-MANIFEST.json'), JSON.stringify({
     environment: 'PRODUCCION',
+    firebirdTarget: firebirdTarget.name,
+    firebird: {
+      host: firebirdTarget.host,
+      port: firebirdTarget.port,
+      database: firebirdTarget.database
+    },
     sourceCommit,
     createdAt: new Date().toISOString(),
     dockerfileSource: 'HEAD:Dockerfile',

@@ -2,6 +2,7 @@
 set -eu
 
 RAR_NAME='__RAR_NAME__'
+PRODUCTION_FIREBIRD_TARGET="${1:?Uso: deploy_bicsn.sh AFILIADOS|QNA1326}"
 BASE_DIR='/home/administrador/back'
 CIPHER_DIR='/home/administrador/back/.cifrado'
 PRIVATE_DIR='/home/administrador/back/privado'
@@ -102,7 +103,23 @@ set_env_value QNA_LEGACY_DUAL_WRITE_ENABLED true "$DEV_DIR/.env"
 set_env_value PORT 8080 "$PROD_DIR/.env"
 set_env_value NODE_ENV production "$PROD_DIR/.env"
 set_env_value SQLSERVER_DB SII-ISSSSPEA-PROD "$PROD_DIR/.env"
-set_env_value FIREBIRD_DATABASE /db/db/dbQna1326.fdb "$PROD_DIR/.env"
+case "$PRODUCTION_FIREBIRD_TARGET" in
+  AFILIADOS)
+    FIREBIRD_HOST_VALUE=10.20.1.8
+    FIREBIRD_DATABASE_VALUE=Afiliados
+    ;;
+  QNA1326)
+    FIREBIRD_HOST_VALUE=10.20.1.9
+    FIREBIRD_DATABASE_VALUE=/db/db/dbQna1326.fdb
+    ;;
+  *)
+    echo 'Destino Firebird inválido. Use AFILIADOS o QNA1326.' >&2
+    exit 2
+    ;;
+esac
+set_env_value FIREBIRD_HOST "$FIREBIRD_HOST_VALUE" "$PROD_DIR/.env"
+set_env_value FIREBIRD_PORT 3050 "$PROD_DIR/.env"
+set_env_value FIREBIRD_DATABASE "$FIREBIRD_DATABASE_VALUE" "$PROD_DIR/.env"
 set_env_value FIREBIRD_USER DES "$PROD_DIR/.env"
 set_env_value FIREBIRD_PASSWORD hamburguesadelujo "$PROD_DIR/.env"
 set_env_value FIREBIRD_ROLE R_DESARROLLO "$PROD_DIR/.env"

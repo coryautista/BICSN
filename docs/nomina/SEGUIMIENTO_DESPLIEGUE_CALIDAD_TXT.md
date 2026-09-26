@@ -7,7 +7,7 @@
 | Producción SQL `SII-ISSSSPEA-PROD` | Migraciones 09–17 aplicadas (fase 14). Q16 legible. Sin paquete de aplicación nuevo. |
 | Calidad SQL `SII-ISSSSPEA` | Migraciones 09–23 aplicadas. Respaldo previo: `script-calidad-02-09-26.sql` (SHA-256 `1A0CA4E4...C7AC`). |
 | Calidad API `bicsn-des-api` | Desplegada con `subir.bat calidad`, artefacto `BICSN-calidad-20260903T042915Z.tar.gz`, `sourceCommit=3d171dc`, `/health` 200. |
-| Firebird | Calidad `dbQna1426.fdb` y Producción `dbQna1326.fdb` sin modificaciones estructurales. |
+| Firebird | Calidad `dbQna1426.fdb` sin modificaciones estructurales. Producción usa actualmente `10.20.1.8:3050:Afiliados` y conserva `10.20.1.9:3050:/db/db/dbQna1326.fdb` como reversión. |
 | Desarrollo | Código local en HEAD `mtwo`; servidor local aún en versión anterior al commit `3d171dc`. |
 
 ## Pendientes en Calidad (validación funcional)

@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
-import { DATABASE_ENVIRONMENTS, assertDatabaseEnvironment } from '../src/config/databaseEnvironments.js';
+import {
+  DATABASE_ENVIRONMENTS,
+  assertDatabaseEnvironment,
+  requireProductionFirebirdTarget
+} from '../src/config/databaseEnvironments.js';
 
 const production = DATABASE_ENVIRONMENTS.PRODUCCION;
+const firebirdTarget = requireProductionFirebirdTarget(process.env.PRODUCTION_FIREBIRD_TARGET);
 process.env.SQLSERVER_DB = production.sqlDatabase;
-process.env.FIREBIRD_DATABASE = production.firebirdDatabase;
+process.env.FIREBIRD_HOST = firebirdTarget.host;
+process.env.FIREBIRD_PORT = String(firebirdTarget.port);
+process.env.FIREBIRD_DATABASE = firebirdTarget.database;
 process.env.FIREBIRD_READ_ONLY = 'true';
 assertDatabaseEnvironment('PRODUCCION', process.env.SQLSERVER_DB, process.env.FIREBIRD_DATABASE);
 
@@ -82,7 +89,10 @@ try {
     environment: 'PRODUCCION',
     readOnly: true,
     sqlDatabase: production.sqlDatabase,
-    firebirdDatabase: production.firebirdDatabase,
+    firebirdTarget: firebirdTarget.name,
+    firebirdHost: firebirdTarget.host,
+    firebirdPort: firebirdTarget.port,
+    firebirdDatabase: firebirdTarget.database,
     catalogo2026: sqlResult.recordsets[1],
     formulas2026: sqlResult.recordsets[2],
     prerrequisitos: sqlResult.recordsets[3],

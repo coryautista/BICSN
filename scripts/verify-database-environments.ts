@@ -1,30 +1,40 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import 'dotenv/config';
-import { DATABASE_ENVIRONMENTS, resolveDatabaseEnvironment } from '../src/config/databaseEnvironments.js';
+import {
+  DATABASE_ENVIRONMENTS,
+  PRODUCTION_FIREBIRD_TARGETS,
+  resolveDatabaseEnvironment
+} from '../src/config/databaseEnvironments.js';
 
 async function main(): Promise<void> {
   const pairs = Object.values(DATABASE_ENVIRONMENTS);
   assert.equal(new Set(pairs.map((pair) => pair.sqlDatabase)).size, pairs.length);
   assert.equal(new Set(pairs.map((pair) => pair.firebirdDatabase)).size, pairs.length);
 
-  const [environmentDocument, envExample, deployTemplate, deployGenerated] = await Promise.all([
+  const [environmentDocument, envExample, deployTemplate, productionDeployTemplate] = await Promise.all([
     readFile(new URL('../DATABASE_ENVIRONMENTS.md', import.meta.url), 'utf8'),
     readFile(new URL('../.env.example', import.meta.url), 'utf8'),
     readFile(new URL('../deploy_bicsn.template.sh', import.meta.url), 'utf8'),
-    readFile(new URL('../dist-deploy/deploy_bicsn.sh', import.meta.url), 'utf8')
+    readFile(new URL('../deploy_produccion.template.sh', import.meta.url), 'utf8')
   ]);
 
   assertEnvPair(envExample, DATABASE_ENVIRONMENTS.DESARROLLO);
   assertDeployPair(deployTemplate, DATABASE_ENVIRONMENTS.CALIDAD, 'DEV_DIR');
-  assertDeployPair(deployTemplate, DATABASE_ENVIRONMENTS.PRODUCCION, 'PROD_DIR');
-  assertDeployPair(deployGenerated, DATABASE_ENVIRONMENTS.CALIDAD, 'DEV_DIR');
-  assertDeployPair(deployGenerated, DATABASE_ENVIRONMENTS.PRODUCCION, 'PROD_DIR');
+  assertProductionTargets(deployTemplate);
+  assertProductionTargets(productionDeployTemplate);
 
   for (const [environment, pair] of Object.entries(DATABASE_ENVIRONMENTS)) {
+    if (environment === 'PRODUCCION') continue;
     assert.ok(environmentDocument.includes(`| ${DISPLAY_NAMES[environment as keyof typeof DISPLAY_NAMES]} | \`${pair.sqlDatabase}\` | \`${pair.firebirdDatabase}\``));
   }
+  assert.ok(environmentDocument.includes('| Producción | `SII-ISSSSPEA-PROD` | Principal `Afiliados`;'));
   assert.match(environmentDocument, /Desarrollo no participa en el script de despliegue/);
+  for (const [name, target] of Object.entries(PRODUCTION_FIREBIRD_TARGETS)) {
+    assert.ok(environmentDocument.includes(`\`${name}\``));
+    assert.ok(environmentDocument.includes(`\`${target.host}:${target.port}\``));
+    assert.ok(environmentDocument.includes(`\`${target.database}\``));
+  }
 
   const activeSql = process.env.SQLSERVER_DB;
   const activeFirebird = process.env.FIREBIRD_DATABASE;
@@ -36,6 +46,16 @@ async function main(): Promise<void> {
   }
 
   console.log('DATABASE_ENVIRONMENTS_OK');
+}
+
+function assertProductionTargets(content: string): void {
+  assert.match(content, /PRODUCTION_FIREBIRD_TARGET/);
+  for (const [name, target] of Object.entries(PRODUCTION_FIREBIRD_TARGETS)) {
+    assert.match(content, new RegExp(`^\\s*${escapeRegex(name)}\\)`, 'm'));
+    assert.ok(content.includes(`FIREBIRD_HOST_VALUE=${target.host}`));
+    assert.ok(content.includes(`FIREBIRD_DATABASE_VALUE=${target.database}`));
+  }
+  assert.ok(content.includes('set_env_value FIREBIRD_PORT 3050'));
 }
 
 function assertEnvPair(content: string, pair: { sqlDatabase: string; firebirdDatabase: string }): void {

@@ -10,9 +10,9 @@ No intercambiar bases SQL Server y Firebird entre ambientes:
 |---|---|---|
 | Desarrollo | `SII-ISSSSPEA-DES` | `/db/db/dbRestaura.fdb` |
 | Calidad | `SII-ISSSSPEA` | `/db/db/dbQna1426.fdb` |
-| Producción | `SII-ISSSSPEA-PROD` | `/db/db/dbQna1326.fdb` |
+| Producción | `SII-ISSSSPEA-PROD` | Principal `10.20.1.8:3050:Afiliados`; reversión `10.20.1.9:3050:/db/db/dbQna1326.fdb` |
 
-Antes de scripts de recuperación, migraciones o pruebas cruzadas ejecutar `npm run verify:database:environments`. La explicación operativa está en `DATABASE_ENVIRONMENTS.md` y la matriz reutilizable en `src/config/databaseEnvironments.ts`. No modificar las parejas de los scripts de despliegue sin autorización explícita.
+Antes de scripts de recuperación, migraciones o pruebas cruzadas ejecutar `npm run verify:database:environments`. La explicación operativa está en `DATABASE_ENVIRONMENTS.md` y la matriz reutilizable en `src/config/databaseEnvironments.ts`. No modificar las parejas de los scripts de despliegue sin autorización explícita. Antes de cada despliegue del backend a Producción se debe preguntar y seleccionar explícitamente `AFILIADOS` o `QNA1326`; nunca asumir un destino por defecto.
 
 ## Skills del proyecto
 
