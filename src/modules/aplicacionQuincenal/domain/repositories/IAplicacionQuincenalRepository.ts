@@ -76,7 +76,8 @@ export interface IAplicacionQuincenalRepository {
   guardarHistoricoAportaciones(
     req: FastifyRequest,
     data: GuardarHistoricoAportaciones,
-    snapshotV2Required?: boolean
+    snapshotV2Required?: boolean,
+    liquidacionSnapshotId?: number
   ): Promise<GuardarHistoricoAportacionesResult>;
   guardarHistoricoRetenciones(
     req: FastifyRequest,

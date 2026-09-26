@@ -771,7 +771,8 @@ export class AplicacionQuincenalRepository implements IAplicacionQuincenalReposi
   async guardarHistoricoAportaciones(
     req: FastifyRequest,
     data: GuardarHistoricoAportaciones,
-    snapshotV2Required = false
+    snapshotV2Required = false,
+    liquidacionSnapshotId?: number
   ): Promise<GuardarHistoricoAportacionesResult> {
     const startTime = Date.now();
     const logContext = {
@@ -800,7 +801,8 @@ export class AplicacionQuincenalRepository implements IAplicacionQuincenalReposi
         referencia.clave_organica_1,
         referencia.anio,
         referencia.quincena,
-        String((req as any).user?.sub || referencia.usuario_id || 'system')
+        String((req as any).user?.sub || referencia.usuario_id || 'system'),
+        liquidacionSnapshotId
       );
       if (estadoAportacionesV5.omitido) {
         logger.info({
@@ -1040,25 +1042,45 @@ export class AplicacionQuincenalRepository implements IAplicacionQuincenalReposi
     org1: string,
     anio: number,
     quincena: number,
-    usuarioId: string
+    usuarioId: string,
+    liquidacionSnapshotId?: number
   ): Promise<{ omitido: boolean; razon: string; snapshotId: string }> {
     const pool = await getPool();
-    const snapshot = await pool.request()
-      .input('Org0', sql.Char(2), org0)
-      .input('Org1', sql.Char(2), org1)
-      .input('Anio', sql.Int, anio)
-      .input('Quincena', sql.Int, quincena)
-      .query(`SELECT TOP(1) s.LiquidacionSnapshotId
+    let snapshotId = '';
+    if (liquidacionSnapshotId !== undefined) {
+      const porId = await pool.request()
+        .input('Id', sql.BigInt, liquidacionSnapshotId)
+        .input('Organica0', sql.Char(2), org0.padStart(2, '0'))
+        .input('Organica1', sql.Char(2), org1.padStart(2, '0'))
+        .query(`
+          SELECT s.VersionEsquema
+          FROM liquidacion.QnaSnapshot s
+          WHERE s.LiquidacionSnapshotId = @Id
+            AND s.Organica0 = @Organica0 AND s.Organica1 = @Organica1;
+        `);
+      const fila = porId.recordset[0];
+      if (!fila || Number(fila.VersionEsquema) < 5) {
+        return { omitido: false, razon: 'RUTA_LEGACY', snapshotId: '' };
+      }
+      snapshotId = String(liquidacionSnapshotId);
+    } else {
+      const snapshot = await pool.request()
+        .input('Org0', sql.Char(2), org0)
+        .input('Org1', sql.Char(2), org1)
+        .input('Anio', sql.Int, anio)
+        .input('Quincena', sql.Int, quincena)
+        .query(`SELECT TOP(1) s.LiquidacionSnapshotId
         FROM liquidacion.QnaProceso p
         JOIN liquidacion.QnaSnapshotOficialActual o ON o.QnaProcesoId=p.QnaProcesoId
         JOIN liquidacion.QnaSnapshot s ON s.LiquidacionSnapshotId=o.LiquidacionSnapshotId
         WHERE p.Organica0=@Org0 AND p.Organica1=@Org1 AND p.Anio=@Anio AND p.Quincena=@Quincena
           AND s.VersionEsquema>=5
         ORDER BY s.LiquidacionSnapshotId DESC;`);
-    if (snapshot.recordset.length === 0) {
-      return { omitido: false, razon: 'RUTA_LEGACY', snapshotId: '' };
+      if (snapshot.recordset.length === 0) {
+        return { omitido: false, razon: 'RUTA_LEGACY', snapshotId: '' };
+      }
+      snapshotId = String(snapshot.recordset[0].LiquidacionSnapshotId);
     }
-    const snapshotId = String(snapshot.recordset[0].LiquidacionSnapshotId);
     const reconciliacion = await pool.request()
       .input('Id', sql.BigInt, snapshotId)
       .query(`

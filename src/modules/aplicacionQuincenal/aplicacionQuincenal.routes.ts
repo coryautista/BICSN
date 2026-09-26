@@ -1370,7 +1370,8 @@ export default async function aplicacionQuincenalRoutes(app: FastifyInstance) {
 
       // El flujo desde BD congela obligatoriamente el Snapshot usado al aplicar la QNA.
       const repository = request.diScope.resolve<AplicacionQuincenalRepository>('aplicacionQuincenalRepo');
-      const result = await repository.guardarHistoricoAportaciones(request, parsed.data, true);
+      const liquidacionSnapshotId = Number((request.query as any).liquidacion_snapshot_id);
+      const result = await repository.guardarHistoricoAportaciones(request, parsed.data, true, Number.isInteger(liquidacionSnapshotId) && liquidacionSnapshotId > 0 ? liquidacionSnapshotId : undefined);
 
       return reply.code(200).send({
         ok: true,
