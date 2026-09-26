@@ -2652,16 +2652,13 @@ export class AplicacionQuincenalRepository implements IAplicacionQuincenalReposi
       .input('Id', sql.BigInt, header.liquidacion_snapshot_id)
       .input('Organica0', sql.Char(2), header.clave_organica_0.padStart(2, '0'))
       .input('Organica1', sql.Char(2), header.clave_organica_1.padStart(2, '0'))
-      .input('Quincena', sql.TinyInt, header.quincena)
-      .input('Anio', sql.SmallInt, header.anio)
       .query(`
-        SELECT s.VersionEsquema,
+        SELECT s.VersionEsquema, s.Quincena, s.Anio,
           (SELECT COUNT_BIG(*) FROM retenciones.RetencionHistoricoLoteV3 h
             WHERE h.LiquidacionSnapshotId = s.LiquidacionSnapshotId) AS Lotes
         FROM liquidacion.QnaSnapshot s
         WHERE s.LiquidacionSnapshotId = @Id
-          AND s.Organica0 = @Organica0 AND s.Organica1 = @Organica1
-          AND s.Quincena = @Quincena AND s.Anio = @Anio;
+          AND s.Organica0 = @Organica0 AND s.Organica1 = @Organica1;
       `);
     const row = snapshot.recordset[0];
     if (!row || Number(row.VersionEsquema) < 5) {
