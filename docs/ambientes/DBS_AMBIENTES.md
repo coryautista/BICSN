@@ -42,7 +42,8 @@ Credenciales operativas actuales:
 
 ```text
 FIREBIRD_USER=DES
-FIREBIRD_ROLE=R_DESARROLLO
+FIREBIRD_ROLE=R_DESARROLLO   # Desarrollo, Calidad y reversión QNA1326
+FIREBIRD_ROLE=R_DETERMINA    # Producción principal AFILIADOS
 ```
 
 Uso por ambiente segun deploy actual:
