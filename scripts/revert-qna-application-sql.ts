@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import sql from 'mssql';
-import { DATABASE_ENVIRONMENTS, PRODUCTION_FIREBIRD_TARGETS, assertDatabaseEnvironment } from '../src/config/databaseEnvironments.js';
+import { DATABASE_ENVIRONMENTS, assertDatabaseEnvironment, requireProductionFirebirdTarget } from '../src/config/databaseEnvironments.js';
 
 const args = new Map(process.argv.slice(2).map((arg) => {
   const [key, ...value] = arg.split('=');
@@ -17,6 +17,7 @@ const org2 = args.get('--org2') || '';
 const org3 = args.get('--org3') || '';
 const reason = args.get('--reason') || '';
 const actor = args.get('--actor') || '';
+const firebirdTarget = requireProductionFirebirdTarget(args.get('--firebird-target'));
 
 assert.equal(environment, 'PRODUCCION', 'SOLO_PRODUCCION_IMPLEMENTADA');
 assert.match(periodo, /^(0[1-9]|1[0-9]|2[0-4])\d{2}$/, 'PERIODO_INVALIDO');
@@ -24,17 +25,16 @@ assert.equal(expectedFirebirdPeriod, periodo, 'PERIODO_FIREBIRD_ESPERADO_NO_COIN
 for (const [name, value] of Object.entries({ org0, org1, org2, org3 })) assert.match(value, /^\d{2}$/, `${name.toUpperCase()}_INVALIDA`);
 if (execute) {
   assert.equal(args.get('--confirm-sql'), DATABASE_ENVIRONMENTS.PRODUCCION.sqlDatabase, 'CONFIRMACION_SQL_REQUERIDA');
-  assert.equal(args.get('--confirm-firebird'), 'AFILIADOS', 'CONFIRMACION_FIREBIRD_REQUERIDA');
+  assert.equal(args.get('--confirm-firebird'), firebirdTarget.name, 'CONFIRMACION_FIREBIRD_REQUERIDA');
   assert.ok(reason.length >= 10, 'MOTIVO_REQUERIDO');
   assert.ok(actor.length >= 3, 'ACTOR_REQUERIDO');
 }
 
-const firebird = PRODUCTION_FIREBIRD_TARGETS.AFILIADOS;
 process.env.ACTIVE_DATABASE_ENVIRONMENT = 'PRODUCCION';
 process.env.SQLSERVER_DB = DATABASE_ENVIRONMENTS.PRODUCCION.sqlDatabase;
-process.env.FIREBIRD_HOST = firebird.host;
-process.env.FIREBIRD_PORT = String(firebird.port);
-process.env.FIREBIRD_DATABASE = firebird.database;
+process.env.FIREBIRD_HOST = firebirdTarget.host;
+process.env.FIREBIRD_PORT = String(firebirdTarget.port);
+process.env.FIREBIRD_DATABASE = firebirdTarget.database;
 process.env.FIREBIRD_CATALOG_ENABLED = 'true';
 assertDatabaseEnvironment('PRODUCCION', process.env.SQLSERVER_DB, process.env.FIREBIRD_DATABASE);
 
@@ -87,13 +87,52 @@ try {
         .input('ProcesoId', sql.BigInt, state.process.QnaProcesoId).input('SnapshotId', sql.BigInt, state.process.LiquidacionSnapshotId)
         .input('IntentoId', sql.BigInt, state.attempt.QnaAplicacionIntentoId).input('AfectacionId', sql.BigInt, state.target.AfectacionId)
         .input('SiguienteId', sql.BigInt, state.next.AfectacionId).input('Periodo', sql.Char(4), String(fb.QUINCENA).trim())
+        .input('FirebirdDestino', sql.NVarChar(255), `${firebirdTarget.host}:${firebirdTarget.port}:${firebirdTarget.database}`)
         .input('Json', sql.NVarChar(sql.MAX), evidence).input('Motivo', sql.NVarChar(500), effectiveReason)
         .input('Hash', sql.Char(64), evidenceHash).input('Actor', sql.NVarChar(100), effectiveActor)
         .query(`INSERT liquidacion.QnaReversionAdministrativa(ReversionUuid,Ambiente,BaseSql,FirebirdDestino,EntidadId,Anio,Quincena,
           Organica0,Organica1,Organica2,Organica3,QnaProcesoId,LiquidacionSnapshotId,QnaAplicacionIntentoId,AfectacionObjetivoId,
           AfectacionSiguienteId,PeriodoFirebirdObservado,EstadoAnteriorJson,Motivo,EvidenciaHash,Actor)
-          VALUES(@Uuid,'PRODUCCION',DB_NAME(),'10.20.1.8:3050:Afiliados',@EntidadId,@Anio,@Quincena,@Org0,@Org1,@Org2,@Org3,
+          VALUES(@Uuid,'PRODUCCION',DB_NAME(),@FirebirdDestino,@EntidadId,@Anio,@Quincena,@Org0,@Org1,@Org2,@Org3,
           @ProcesoId,@SnapshotId,@IntentoId,@AfectacionId,@SiguienteId,@Periodo,@Json,@Motivo,@Hash,@Actor)`);
+
+      const removedLine = await new sql.Request(transaction)
+        .input('Id', sql.BigInt, state.line.LineaCapturaPeriodoId)
+        .input('SnapshotId', sql.BigInt, state.process.LiquidacionSnapshotId)
+        .query(`DELETE pagos.LineaCapturaPeriodo
+          WHERE LineaCapturaPeriodoId=@Id AND LiquidacionSnapshotId=@SnapshotId`);
+      assert.equal(removedLine.rowsAffected[0], 1, 'LINEA_PAGO_OBJETIVO_NO_ELIMINADA');
+
+      const removedArtifacts = await new sql.Request(transaction)
+        .input('Org0', sql.Char(2), org0).input('Org1', sql.Char(2), org1).input('Org2', sql.Char(2), org2).input('Org3', sql.Char(2), org3)
+        .input('Periodo', sql.Char(4), periodo).query(`DELETE h FROM conciliacion.RevisionHistorico h
+            JOIN conciliacion.Revision r ON r.IdRevision=h.IdRevision
+            WHERE r.Organica0=@Org0 AND r.Organica1=@Org1 AND r.Organica2=@Org2 AND r.Organica3=@Org3 AND r.Periodo=@Periodo;
+          DELETE FROM conciliacion.Revision
+            WHERE Organica0=@Org0 AND Organica1=@Org1 AND Organica2=@Org2 AND Organica3=@Org3 AND Periodo=@Periodo;
+          DELETE FROM conciliacion.RevisionTarea
+            WHERE Organica0=@Org0 AND Organica1=@Org1 AND Organica2=@Org2 AND Organica3=@Org3 AND Periodo=@Periodo;`);
+      assert.equal(removedArtifacts.rowsAffected[0], state.revisionHistory.length, 'HISTORICO_REVISION_NO_ELIMINADO');
+      assert.equal(removedArtifacts.rowsAffected[1], 13, 'REVISIONES_OBJETIVO_NO_ELIMINADAS');
+      assert.equal(removedArtifacts.rowsAffected[2], 1, 'REVISA_OBJETIVO_NO_ELIMINADA');
+
+      const removedNomina = await new sql.Request(transaction)
+        .input('CargaId', sql.BigInt, state.nominaLoads[0].Id)
+        .input('SyncId', sql.BigInt, state.nominaSyncs[0].SincronizacionId)
+        .input('ProcesoId', sql.BigInt, state.process.QnaProcesoId)
+        .input('SnapshotId', sql.BigInt, state.process.LiquidacionSnapshotId)
+        .query(`DELETE FROM liquidacion.QnaSnapshotOficialActual WHERE QnaProcesoId=@ProcesoId AND LiquidacionSnapshotId=@SnapshotId;
+          DELETE FROM dbo.NominaAplicacionQnalSincronizacion WHERE SincronizacionId=@SyncId AND CargaId=@CargaId AND Estado='TERMINADO' AND Activo=0;
+          DELETE FROM dbo.NominaAplicacionQnalDetalleHistorial WHERE CargaId=@CargaId OR CargaReemplazoId=@CargaId;
+          DELETE FROM dbo.NominaAplicacionQnalCargaError WHERE CargaId=@CargaId;
+          DELETE FROM dbo.NominaAplicacionQnalDetalle WHERE CargaId=@CargaId;
+          UPDATE dbo.NominaAplicacionQnalCarga SET EsVigente=0 WHERE Id=@CargaId AND TipoCarga='TXT' AND EsVigente=1;`);
+      assert.equal(removedNomina.rowsAffected[0], 1, 'SNAPSHOT_OFICIAL_OBJETIVO_NO_RETIRADO');
+      assert.equal(removedNomina.rowsAffected[1], 1, 'SINCRONIZACION_TXT_OBJETIVO_NO_ELIMINADA');
+      assert.equal(removedNomina.rowsAffected[2], Number(state.nominaLoads[0].Historicos), 'HISTORICOS_TXT_OBJETIVO_NO_ELIMINADOS');
+      assert.equal(removedNomina.rowsAffected[3], Number(state.nominaLoads[0].Errores), 'ERRORES_TXT_OBJETIVO_NO_ELIMINADOS');
+      assert.equal(removedNomina.rowsAffected[4], Number(state.nominaLoads[0].Detalles), 'DETALLES_TXT_OBJETIVO_NO_ELIMINADOS');
+      assert.equal(removedNomina.rowsAffected[5], 1, 'CARGA_TXT_OBJETIVO_NO_DESACTIVADA');
 
       const removed = await new sql.Request(transaction).input('Id', sql.BigInt, state.next.AfectacionId)
         .query(`DELETE afec.BitacoraAfectacionOrg WHERE AfectacionId=@Id AND Accion='APLICAR' AND Resultado='OK' AND AplicacionMovimientosFinalizada=0`);
@@ -101,7 +140,10 @@ try {
 
       const reopened = await new sql.Request(transaction).input('Id', sql.BigInt, state.target.AfectacionId)
         .input('Motivo', sql.NVarChar(4000), `Reversion SQL administrativa: ${effectiveReason}`).input('Actor', sql.NVarChar(100), effectiveActor)
-        .query(`UPDATE afec.BitacoraAfectacionOrg SET Accion='APLICAR',Resultado='OK',Mensaje=@Motivo,Usuario=@Actor,ModifiedAt=SYSUTCDATETIME()
+        .query(`UPDATE afec.BitacoraAfectacionOrg SET Accion='APLICAR',Resultado='OK',Mensaje=@Motivo,Usuario=@Actor,
+          AplicacionMovimientosFinalizada=0,AplicacionMovimientosFinalizadaEn=NULL,AplicacionMovimientosFinalizadaPor=NULL,
+          AplicacionMovimientosTotal=NULL,AplicacionMovimientosAplicados=NULL,AplicacionMovimientosCancelados=NULL,
+          AplicacionMovimientosObservaciones=NULL,ModifiedAt=SYSUTCDATETIME()
           WHERE AfectacionId=@Id AND Accion='TERMINADO' AND Resultado='OK' AND AplicacionMovimientosFinalizada=1`);
       assert.equal(reopened.rowsAffected[0], 1, 'BITACORA_OBJETIVO_NO_REABIERTA');
 
@@ -117,7 +159,7 @@ try {
     }
 
     if (execute) await transaction.commit(); else await transaction.rollback();
-    console.log(JSON.stringify({ environment, execute, scope: { org0, org1, org2, org3 }, periodo, nextPeriodo,
+    console.log(JSON.stringify({ environment, execute, firebirdTarget: firebirdTarget.name, scope: { org0, org1, org2, org3 }, periodo, nextPeriodo,
       firebird: { user: fb.USUARIO, role: fb.ROL, period: fb.QUINCENA }, state, evidenceHash }, null, 2));
     console.log(execute ? 'QNA_SQL_REVERSION_OK' : 'QNA_SQL_REVERSION_DRY_RUN_OK');
   } catch (error) {
@@ -137,7 +179,7 @@ async function loadState(transaction: sql.Transaction): Promise<any> {
       SELECT OBJECT_ID(N'liquidacion.QnaReversionAdministrativa',N'U') AuditTableExists;
       SELECT TOP(1) * FROM afec.BitacoraAfectacionOrg WITH(UPDLOCK,HOLDLOCK) WHERE Entidad='AFILIADOS' AND Anio=@Anio AND Quincena=@Quincena AND Org0=@Org0 AND Org1=@Org1 AND Org2=@Org2 AND Org3=@Org3 ORDER BY AfectacionId DESC;
       SELECT TOP(1) * FROM afec.BitacoraAfectacionOrg WITH(UPDLOCK,HOLDLOCK) WHERE Entidad='AFILIADOS' AND Anio=@NextAnio AND Quincena=@NextQuincena AND Org0=@Org0 AND Org1=@Org1 AND Org2=@Org2 AND Org3=@Org3 ORDER BY AfectacionId DESC;
-      SELECT TOP(1) p.EntidadId,p.QnaProcesoId,o.LiquidacionSnapshotId,s.VersionEsquema,s.Estado,
+      SELECT TOP(1) p.EntidadId,p.QnaProcesoId,o.LiquidacionSnapshotId,s.NominaCargaId,s.VersionEsquema,s.Estado,
         (SELECT TOP(1) EstadoDestino FROM liquidacion.QnaProcesoTransicion t WITH(UPDLOCK,HOLDLOCK) WHERE t.QnaProcesoId=p.QnaProcesoId ORDER BY t.QnaProcesoTransicionId DESC) EstadoActual
       FROM liquidacion.QnaProceso p WITH(UPDLOCK,HOLDLOCK) JOIN liquidacion.QnaSnapshotOficialActual o ON o.QnaProcesoId=p.QnaProcesoId JOIN liquidacion.QnaSnapshot s ON s.LiquidacionSnapshotId=o.LiquidacionSnapshotId
       WHERE p.Anio=@Anio AND p.Quincena=@Quincena AND p.Organica0=@Org0 AND p.Organica1=@Org1 AND p.Organica2=@Org2 AND p.Organica3=@Org3;
@@ -148,9 +190,30 @@ async function loadState(transaction: sql.Transaction): Promise<any> {
         (SELECT COUNT(*) FROM conciliacion.RevisionTarea WHERE Organica0=@Org0 AND Organica1=@Org1 AND Periodo=@NextPeriodo) Revisiones,
         (SELECT COUNT(*) FROM afi.Movimiento WHERE quincenaId=CONCAT(@NextAnio,'-',@NextQuincena)) Movimientos;
       SELECT (SELECT COUNT(*) FROM pagos.LineaCapturaPeriodo WHERE Org0=@Org0 AND Org1=@Org1 AND Periodo=@Periodo) Lineas,
-        (SELECT COUNT(*) FROM conciliacion.RevisionTarea WHERE Organica0=@Org0 AND Organica1=@Org1 AND Periodo=@Periodo) Revisiones;`);
+        (SELECT COUNT(*) FROM conciliacion.RevisionTarea WHERE Organica0=@Org0 AND Organica1=@Org1 AND Periodo=@Periodo) Revisiones;
+      SELECT TOP(2) * FROM pagos.LineaCapturaPeriodo WITH(UPDLOCK,HOLDLOCK)
+        WHERE Org0=@Org0 AND Org1=@Org1 AND Periodo=@Periodo ORDER BY LineaCapturaPeriodoId DESC;
+      SELECT r.*,c.numeroConcepto FROM conciliacion.Revision r WITH(UPDLOCK,HOLDLOCK)
+        JOIN reportes.catalogoRevision c ON c.idcatalogoRevision=r.IdCatalogoRevision
+        WHERE r.Organica0=@Org0 AND r.Organica1=@Org1 AND r.Organica2=@Org2 AND r.Organica3=@Org3 AND r.Periodo=@Periodo ORDER BY c.numeroConcepto;
+      SELECT h.* FROM conciliacion.RevisionHistorico h WITH(UPDLOCK,HOLDLOCK)
+        JOIN conciliacion.Revision r ON r.IdRevision=h.IdRevision
+        WHERE r.Organica0=@Org0 AND r.Organica1=@Org1 AND r.Organica2=@Org2 AND r.Organica3=@Org3 AND r.Periodo=@Periodo;
+      SELECT * FROM conciliacion.RevisionTarea WITH(UPDLOCK,HOLDLOCK)
+        WHERE Organica0=@Org0 AND Organica1=@Org1 AND Organica2=@Org2 AND Organica3=@Org3 AND Periodo=@Periodo;
+      SELECT c.*,(SELECT COUNT(*) FROM dbo.NominaAplicacionQnalDetalle d WHERE d.CargaId=c.Id) Detalles,
+        (SELECT COUNT(*) FROM dbo.NominaAplicacionQnalCargaError e WHERE e.CargaId=c.Id) Errores,
+        (SELECT COUNT(*) FROM dbo.NominaAplicacionQnalDetalleHistorial h WHERE h.CargaId=c.Id OR h.CargaReemplazoId=c.Id) Historicos
+        FROM dbo.NominaAplicacionQnalCarga c WITH(UPDLOCK,HOLDLOCK)
+        WHERE c.EntidadId=1 AND c.Anio=@Anio AND c.Quincena=@Quincena AND c.Organica0=@Org0 AND c.Organica1=@Org1 AND c.Organica2=@Org2 AND c.Organica3=@Org3 AND c.TipoCarga='TXT' AND c.EsVigente=1;
+      SELECT s.*,(SELECT COUNT(*) FROM dbo.NominaAplicacionQnalStagingDetalle d WHERE d.SincronizacionId=s.SincronizacionId) StagingDetalles,
+        (SELECT COUNT(*) FROM dbo.NominaAplicacionQnalStagingCarga c WHERE c.SincronizacionId=s.SincronizacionId) StagingCargas
+        FROM dbo.NominaAplicacionQnalSincronizacion s WITH(UPDLOCK,HOLDLOCK)
+        WHERE s.EntidadId=1 AND s.Anio=@Anio AND s.Quincena=@Quincena AND s.Organica0=@Org0 AND s.Organica1=@Org1 AND s.Organica2=@Org2 AND s.Organica3=@Org3;
+      SELECT * FROM liquidacion.QnaSnapshotOficialActual WITH(UPDLOCK,HOLDLOCK)
+        WHERE QnaProcesoId=(SELECT QnaProcesoId FROM liquidacion.QnaProceso WHERE Anio=@Anio AND Quincena=@Quincena AND Organica0=@Org0 AND Organica1=@Org1 AND Organica2=@Org2 AND Organica3=@Org3);`);
   const sets = result.recordsets as any[][];
-  return { auditTableExists: sets[0][0]?.AuditTableExists ? 1 : 0, target: sets[1][0], next: sets[2][0], process: sets[3][0], attempt: sets[4][0], nextDependencies: sets[5][0], preserved: sets[6][0] };
+  return { auditTableExists: sets[0][0]?.AuditTableExists ? 1 : 0, target: sets[1][0], next: sets[2][0], process: sets[3][0], attempt: sets[4][0], nextDependencies: sets[5][0], preserved: sets[6][0], line: sets[7][0], revisions: sets[8], revisionHistory: sets[9], revisionTasks: sets[10], nominaLoads: sets[11], nominaSyncs: sets[12], officialSelections: sets[13] };
 }
 
 function validateState(state: any): void {
@@ -170,4 +233,14 @@ function validateState(state: any): void {
   for (const [name, value] of Object.entries(state.nextDependencies || {})) assert.equal(Number(value), 0, `QNA_SIGUIENTE_TIENE_${name.toUpperCase()}`);
   assert.equal(Number(state.preserved?.Lineas), 1, 'LINEA_OBJETIVO_AMBIGUA');
   assert.equal(Number(state.preserved?.Revisiones), 1, 'REVISA_OBJETIVO_AMBIGUA');
+  assert.equal(String(state.line?.LiquidacionSnapshotId), String(state.process?.LiquidacionSnapshotId), 'LINEA_OBJETIVO_SNAPSHOT_INVALIDO');
+  assert.deepEqual(state.revisions.map((row: any) => Number(row.numeroConcepto)), [1,2,3,4,5,6,7,8,9,10,11,12,13], 'REVISIONES_OBJETIVO_INCOMPLETAS');
+  assert.equal(state.revisionTasks.length, 1, 'REVISA_OBJETIVO_AMBIGUA');
+  assert.equal(String(state.revisionTasks[0].LiquidacionSnapshotId), String(state.process?.LiquidacionSnapshotId), 'REVISA_OBJETIVO_SNAPSHOT_INVALIDO');
+  assert.equal(state.nominaLoads.length, 1, 'CARGA_TXT_OBJETIVO_AMBIGUA');
+  assert.equal(Boolean(state.nominaLoads[0].EsVigente), true, 'CARGA_TXT_OBJETIVO_NO_VIGENTE');
+  assert.equal(String(state.nominaLoads[0].Id), String(state.process.NominaCargaId), 'CARGA_TXT_SNAPSHOT_INVALIDA');
+  assert.equal(state.nominaSyncs.length, 1, 'SINCRONIZACION_TXT_OBJETIVO_AMBIGUA');
+  assert.equal(String(state.nominaSyncs[0].CargaId), String(state.nominaLoads[0].Id), 'SINCRONIZACION_TXT_CARGA_INVALIDA');
+  assert.equal(state.officialSelections.length, 1, 'SNAPSHOT_OFICIAL_OBJETIVO_AMBIGUO');
 }

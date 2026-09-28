@@ -71,6 +71,7 @@
     "test:liquidacion-qna:auto": "tsx scripts/test-liquidacion-qna-auto-orchestration.ts",
     "test:periodo-trabajo-sync": "tsx scripts/test-periodo-trabajo-sync-contract.ts",
     "test:qna:revert-sql": "tsx scripts/test-qna-sql-reversion-contracts.ts",
+    "cleanup:qna:application-artifacts:sql": "tsx scripts/cleanup-qna-application-artifacts-sql.ts",
     "test:liquidacion-qna:capture": "tsx scripts/test-liquidacion-qna-single-capture.ts",
     "test:auth:organica-scope": "tsx scripts/test-organica-scope-policy.ts",
     "test:snapshot:quinquenio": "tsx scripts/test-snapshot-quinquenio-precedence.ts",
