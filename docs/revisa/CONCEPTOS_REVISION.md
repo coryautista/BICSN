@@ -10,7 +10,7 @@ Cada concepto activo debe producir los siguientes importes:
 CAIR, FRA, FRE, FH, FV, FAA, FAE, FAT, FAI
 ```
 
-`FAI` es el nombre técnico utilizado en SQL Server, Firebird, tipos TypeScript, respuestas JSON y trazabilidad SFTP. El frontend debe presentar ese mismo valor con la etiqueta visual `FAR`; este cambio visual no modifica contratos ni cálculos del backend.
+`FAI` es el nombre técnico legacy utilizado en SQL Server, Firebird, tipos TypeScript, respuestas JSON y trazabilidad SFTP. El frontend debe presentar siempre ese mismo valor con la etiqueta visual vigente `FAR`; este cambio visual no modifica contratos ni cálculos del backend.
 
 La identificación de la fila es:
 
@@ -568,6 +568,8 @@ No se aplican filtros por `ORG2`, `ORG3` ni `STATUS`.
 | `CAIR`, `FRA`, `FRE`, `FH`, `FV` | `0.00` |
 
 En esta tabla, y únicamente para esta regla funcional, `FAI` representa `FAR`, Fondo de Ahorro Rendimientos o Intereses. `FAT` se deriva como `FAA + FAE`. Si no existen registros se guarda el concepto 13 con los nueve fondos en `0.00`.
+
+Administrador incorpora el concepto 13 a su fila visual `Total` conservando el signo recibido. Los importes negativos reducen el total mediante suma firmada; no se aplica una segunda inversión de signo.
 
 ### Validación para `1526`
 

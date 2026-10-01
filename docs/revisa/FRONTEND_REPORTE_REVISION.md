@@ -325,6 +325,8 @@ Orden esperado de los conceptos activos:
 
 El concepto 13 consolida `LFA`, `LFM` y `LFP`; los conceptos 15 y 16 están inactivos. El concepto 14 es administrativo y opcional. Solo aparece cuando el proyecto Administrador ha registrado una fila de Ajustes para la orgánica y el período. El frontend de Entidad no debe asumir una cantidad fija de conceptos.
 
+En el proyecto Administrador, el concepto 13 participa en `Total` conservando el signo entregado por backend. Debe aplicarse como suma firmada: un importe `-100.00` reduce el total en `100.00`. No debe calcularse como `Total - (-100.00)`, porque esa doble negación aumentaría incorrectamente el total.
+
 Los conceptos 8 y 11 son anuales: solo se calculan en el período `01AA`. En períodos `02AA` a `24AA` permanecen visibles con los nueve fondos en `0.00`; este cero significa que el concepto no aplica y que el backend no consultó su fuente Firebird.
 
 El proyecto Administrador realiza visualmente el cuadre que incorpora Ajustes. El backend entrega los importes capturados sin recalcular saldos ni alterar los conceptos automáticos.
@@ -385,7 +387,7 @@ La primera versión puede exportar la tabla disponible a Excel desde el frontend
 - Número y nombre del concepto.
 - Los nueve fondos con dos decimales.
 - Signos originales de los importes.
-- Encabezado visual `FAR` para los valores provenientes de la propiedad `fai`.
+- Encabezado visual `FAR` para los valores provenientes de la propiedad `fai`. `FAI` es un nombre técnico legacy y no debe mostrarse como etiqueta al usuario.
 
 Nombre sugerido:
 
