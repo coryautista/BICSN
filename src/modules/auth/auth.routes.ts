@@ -426,6 +426,7 @@ export default async function authRoutes(app: FastifyInstance) {
               type: 'object',
               properties: {
                 sub: { type: 'string' },
+                username: { type: 'string' },
                 roles: {
                   type: 'array',
                   items: { type: 'string' }
@@ -437,7 +438,7 @@ export default async function authRoutes(app: FastifyInstance) {
       }
     }
   }, async (req: any) => {
-    return ok({ sub: req.user.sub, roles: req.user.roles });
+    return ok({ sub: req.user.sub, username: req.user.username, roles: req.user.roles });
   });
 }
 // Auth routes

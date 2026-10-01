@@ -31,6 +31,7 @@ export async function requireAuth(req: FastifyRequest, reply: FastifyReply) {
     
     req.user = {
       sub: payload.sub,
+      username: userInfo.username,
       roles: Array.isArray(payload.roles) ? payload.roles : [],
       entidades: Array.isArray(payload.entidades) ? payload.entidades : [],
       idOrganica0: payload.idOrganica0,

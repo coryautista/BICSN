@@ -7,6 +7,7 @@ function normalizeScopeValue(value: string | number | null | undefined): string 
 
 export interface AuthenticatedUser {
   sub: string;
+  username: string;
   roles: string[];
   entidades: boolean[];
   idOrganica0?: string;
