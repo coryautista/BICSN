@@ -196,7 +196,8 @@ Los filtros y la paginacion pueden presentar subtotales de vista, pero no deben 
 ### 7.1 Correccion De Presentacion PCP En Entidad
 
 La presentacion activa de Prestamos a Corto Plazo en `/dependencia/retenciones-cobrar` debe usar
-el agregado oficial `total_pcp_a2` del backend. Esta regla aplica al resumen, modal y PDF PCP.
+el agregado oficial `total_pcp_a2` del backend. Esta regla aplica al resumen, modal, PDF y
+encabezado TXT PCP.
 
 | Campo | Evidencia |
 |---|---|
@@ -205,7 +206,7 @@ el agregado oficial `total_pcp_a2` del backend. Esta regla aplica al resumen, mo
 | Total A2 oficial del backend | `$67,765.99` |
 | Total legacy incorrecto observado en PDF | `$67,765.98` |
 | Total oficial y autorizado | `$67,765.99` |
-| Alcance funcional | Resumen PCP, modal PCP, PDF PCP y gran total derivado |
+| Alcance funcional | Resumen PCP, modal PCP, PDF PCP, encabezado TXT PCP y gran total derivado |
 | Alcance organizacional | Todas las organicas; `04/24` es la evidencia de origen, no un filtro |
 | Estado | Correccion activa |
 
@@ -222,8 +223,9 @@ El frontend no debe recalcular el total PCP desde valores `number` cuando la res
 politica decimal. Debe consumir `total_pcp_a2`; solamente respuestas legacy sin politica pueden
 usar la suma compatible como fallback. PMP, Hipotecarios y Guarderias conservan sus reglas.
 
-La prueba ejecutable `npm run test:retenciones:pcp-total-oficial` protege que resumen, modal y PDF
-usen la misma fuente oficial. Cualquier cambio posterior requiere actualizar esta evidencia y una
+La prueba ejecutable `npm run test:retenciones:pcp-total-oficial` protege que resumen, modal, PDF y
+encabezado TXT usen la misma fuente oficial. El campo fijo del encabezado debe representar
+`67765.99` como `0067765.99`. Cualquier cambio posterior requiere actualizar esta evidencia y una
 nueva decision funcional.
 
 ## 8. Formulas Del Primer Rollout
@@ -650,3 +652,4 @@ El documento sustituido se conserva en `PLAN_AJUSTE_PRECISION_MONETARIA.md` excl
 | 1.0-propuesta | 2026-08-09 | Propuesto | Define D6 en detalle, A2 jerarquico, truncamiento hacia cero, contratos aditivos y rollout inicial de Ahorro, Vivienda y CAIR. |
 | 1.1-excepcion-pcp | 2026-10-12 | Revertida | Registro inicial que autorizaba `$67,765.98`; se revierte por aclaracion funcional. |
 | 1.2-correccion-pcp | 2026-10-12 | Activa | Establece `$67,765.99` desde `total_pcp_a2` como total PCP para resumen, modal y PDF. |
+| 1.3-correccion-txt-pcp | 2026-10-12 | Activa | Extiende `total_pcp_a2` al encabezado TXT para emitir `0067765.99`. |
