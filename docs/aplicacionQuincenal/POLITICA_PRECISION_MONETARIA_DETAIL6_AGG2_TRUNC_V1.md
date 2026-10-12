@@ -193,41 +193,38 @@ Los filtros y la paginacion pueden presentar subtotales de vista, pero no deben 
 | Nomina | Importes individuales de fuente | Encabezado de layout segun contrato | Fuente D2 inicial |
 | Linea de captura | No aplica como detalle | Importe pagable | A2 contractual |
 
-### 7.1 Excepcion Temporal De Presentacion PCP En Entidad
+### 7.1 Correccion De Presentacion PCP En Entidad
 
-Esta excepcion se limita a la presentacion activa de Prestamos a Corto Plazo en
-`/dependencia/retenciones-cobrar`. No modifica el contrato del backend, snapshots, aplicacion
-quincenal, historicos ni linea de captura.
+La presentacion activa de Prestamos a Corto Plazo en `/dependencia/retenciones-cobrar` debe usar
+el agregado oficial `total_pcp_a2` del backend. Esta regla aplica al resumen, modal y PDF PCP.
 
 | Campo | Evidencia |
 |---|---|
 | Caso que origina la decision | Usuario `manuel`, organica `04/24` |
 | Dominio | PCP |
 | Total A2 oficial del backend | `$67,765.99` |
-| Total legacy observado en PDF | `$67,765.98` |
-| Total autorizado para presentacion | `$67,765.98` |
-| Alcance funcional | Resumen PCP, modal PCP, PDF PCP y gran total derivado en la pantalla activa |
+| Total legacy incorrecto observado en PDF | `$67,765.98` |
+| Total oficial y autorizado | `$67,765.99` |
+| Alcance funcional | Resumen PCP, modal PCP, PDF PCP y gran total derivado |
 | Alcance organizacional | Todas las organicas; `04/24` es la evidencia de origen, no un filtro |
-| Estado | Temporal, activo y revisable |
+| Estado | Correccion activa |
 
-La presentacion PCP suma `prestamo.total` como `number` de JavaScript y aplica truncamiento legacy
-a dos decimales. El vector minimo que reproduce la diferencia es:
+El valor `$67,765.98` se produjo al sumar importes como `number` de JavaScript y truncar despues la
+representacion binaria. El vector minimo que reproduce el defecto es:
 
 ```text
 67765.98 + 0.01 = 67765.98999999999
-T2 legacy de presentacion = 67765.98
+Truncamiento legacy incorrecto = 67765.98
+Agregado decimal oficial = 67765.99
 ```
 
-El agregado `total_pcp_a2` permanece disponible como total oficial del backend, pero no gobierna
-la presentacion PCP de esta pantalla mientras esta excepcion se encuentre activa. PMP,
-Hipotecarios y Guarderias conservan sus reglas actuales y no deben reutilizar esta excepcion.
+El frontend no debe recalcular el total PCP desde valores `number` cuando la respuesta declara la
+politica decimal. Debe consumir `total_pcp_a2`; solamente respuestas legacy sin politica pueden
+usar la suma compatible como fallback. PMP, Hipotecarios y Guarderias conservan sus reglas.
 
-Esta regla no debe retirarse por limpieza, refactorizacion o conciliacion tecnica. Para cambiarla
-se requiere una nueva decision funcional, actualizar esta seccion y ajustar la prueba ejecutable
-`npm run test:retenciones:pcp-presentacion` del frontend Entidad.
-
-El criterio de retiro es la autorizacion explicita para volver al agregado decimal oficial o la
-aprobacion de una nueva politica monetaria PCP.
+La prueba ejecutable `npm run test:retenciones:pcp-total-oficial` protege que resumen, modal y PDF
+usen la misma fuente oficial. Cualquier cambio posterior requiere actualizar esta evidencia y una
+nueva decision funcional.
 
 ## 8. Formulas Del Primer Rollout
 
@@ -651,4 +648,5 @@ El documento sustituido se conserva en `PLAN_AJUSTE_PRECISION_MONETARIA.md` excl
 | Version | Fecha | Estado | Cambio |
 |---|---|---|---|
 | 1.0-propuesta | 2026-08-09 | Propuesto | Define D6 en detalle, A2 jerarquico, truncamiento hacia cero, contratos aditivos y rollout inicial de Ahorro, Vivienda y CAIR. |
-| 1.1-excepcion-pcp | 2026-10-12 | Excepcion temporal activa | Registra el total legacy truncado como presentacion autorizada exclusivamente para PCP en Entidad y exige evidencia ejecutable para modificarlo. |
+| 1.1-excepcion-pcp | 2026-10-12 | Revertida | Registro inicial que autorizaba `$67,765.98`; se revierte por aclaracion funcional. |
+| 1.2-correccion-pcp | 2026-10-12 | Activa | Establece `$67,765.99` desde `total_pcp_a2` como total PCP para resumen, modal y PDF. |
