@@ -29,6 +29,7 @@ import { isValidAutomaticNotApplicableSource } from '../../domain/services/QnaAu
 import { validateQnaPromotion } from '../../domain/services/QnaPromotionPolicy.js';
 import { fundProjection } from '../../domain/services/QnaOfficialSnapshotV5Factory.js';
 import { acquireQnaScopeLock } from '../../../../db/qnaScopeLock.js';
+import { assertNoAjusteFirebirdPendiente } from '../../../ajustesOperativos/infrastructure/persistence/AjustesOperativosRepository.js';
 import { SnapshotCalculoV2Repository } from '../../../aportacionesFondos/infrastructure/persistence/SnapshotCalculoV2Repository.js';
 import { QNA_AUXILIARY_PAYLOAD_V1_FIELDS } from '../../domain/services/QnaAuxiliaryPayloadV1.js';
 import { validateAppliedQnaCandidate } from '../../domain/services/QnaAppliedIntegrity.js';
@@ -1083,6 +1084,16 @@ export class LiquidacionQnaRepository implements ILiquidacionQnaRepository {
         organica3: String(lockScope.Organica3),
       });
 
+      await assertNoAjusteFirebirdPendiente(new sql.Request(transaction), {
+        entidadId: Number(lockScope.EntidadId),
+        anio: Number(lockScope.Anio),
+        quincena: Number(lockScope.Quincena),
+        organica0: String(lockScope.Organica0),
+        organica1: String(lockScope.Organica1),
+        organica2: String(lockScope.Organica2),
+        organica3: String(lockScope.Organica3),
+      });
+
       const eligibility = await new sql.Request(transaction).input('Id', sql.BigInt, id).query(`
         SELECT s.*,d.Decision,
           (SELECT COUNT(*) FROM liquidacion.QnaSnapshotFuente f WITH (UPDLOCK,HOLDLOCK)
@@ -1311,6 +1322,7 @@ export class LiquidacionQnaRepository implements ILiquidacionQnaRepository {
       const scope = this.applicationScope(header);
       this.assertExactApplicationScope(scope, requestedScope);
       await acquireQnaScopeLock(transaction, scope);
+      await assertNoAjusteFirebirdPendiente(new sql.Request(transaction), scope);
       header=(await new sql.Request(transaction).input('Id',sql.BigInt,id).query(`SELECT EntidadId,Anio,Quincena,Periodo,Organica0,Organica1,Organica2,Organica3,NominaCargaId
         FROM liquidacion.QnaSnapshot WITH(UPDLOCK,HOLDLOCK) WHERE LiquidacionSnapshotId=@Id`)).recordset[0];
       if(!header)qnaFail('Snapshot no encontrado','QNA_SNAPSHOT_NO_ENCONTRADO',404);this.assertExactApplicationScope(this.applicationScope(header),requestedScope);

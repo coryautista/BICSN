@@ -53,6 +53,7 @@ import nominaRoutes from '../modules/nomina/nomina.routes.js';
 import historicosQuincenalesRoutes from '../modules/historicosQuincenales/historicosQuincenales.routes.js';
 import seguimientoAplicacionRoutes from '../modules/seguimientoAplicacion/seguimientoAplicacion.routes.js';
 import liquidacionQnaRoutes from '../modules/liquidacionQna/liquidacionQna.routes.js';
+import { ajustesOperativosRoutes } from '../modules/ajustesOperativos/ajustesOperativos.routes.js';
 
 /**
  * Interface for route registration configuration
@@ -73,7 +74,8 @@ const ROUTE_GROUPS = {
   TABLERO: 'tablero',
   ORGANICACASCADE: 'organicaCascade',
   AFILIADOS: 'afiliados',
-  REPORTES: 'reportes'
+  REPORTES: 'reportes',
+  AJUSTES: 'ajustes'
 } as const;
 
 type RouteGroup = typeof ROUTE_GROUPS[keyof typeof ROUTE_GROUPS];
@@ -369,6 +371,13 @@ const ROUTE_CONFIGS: RouteConfig[] = [
     plugin: reportesRoutes,
     prefix: '/v1/reportes',
     options: { group: ROUTE_GROUPS.REPORTES }
+  },
+
+  // Ajustes Operativos (exclusivo Sistemas, fuera del frontend operativo)
+  {
+    plugin: ajustesOperativosRoutes,
+    prefix: '/v1/sistemas',
+    options: { group: ROUTE_GROUPS.AJUSTES }
   }
 ];
 

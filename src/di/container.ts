@@ -516,6 +516,13 @@ import {
 import { ObtenerReporteRevisionQuery } from '../modules/reportes/revision/application/queries/ObtenerReporteRevisionQuery.js';
 import { GuardarAjusteRevisionCommand } from '../modules/reportes/revision/application/commands/GuardarAjusteRevisionCommand.js';
 
+// Ajustes Operativos Module
+import { AjustesOperativosRepository } from '../modules/ajustesOperativos/infrastructure/persistence/AjustesOperativosRepository.js';
+import { BuscarBajasAjusteQuery } from '../modules/ajustesOperativos/application/queries/BuscarBajasAjusteQuery.js';
+import { PreviewReversionBajaQuery } from '../modules/ajustesOperativos/application/queries/PreviewReversionBajaQuery.js';
+import { ObtenerOperacionQuery } from '../modules/ajustesOperativos/application/queries/ObtenerOperacionQuery.js';
+import { RevertirBajaSqlCommand } from '../modules/ajustesOperativos/application/commands/RevertirBajaSqlCommand.js';
+
 // AfectacionOrg Service
 import { AfectacionOrgService } from '../modules/afectacionOrg/infrastructure/services/AfectacionOrgService.js';
 
@@ -1284,6 +1291,13 @@ container.register({
   // REVISA MODULE (Submódulo de Reportes)
   obtenerReporteRevisionQuery: asClass(ObtenerReporteRevisionQuery).scoped(),
   guardarAjusteRevisionCommand: asClass(GuardarAjusteRevisionCommand).scoped(),
+
+  // AJUSTES OPERATIVOS MODULE (Sistemas)
+  ajustesOperativosRepo: asClass(AjustesOperativosRepository).singleton(),
+  buscarBajasAjusteQuery: asClass(BuscarBajasAjusteQuery).scoped(),
+  previewReversionBajaQuery: asClass(PreviewReversionBajaQuery).scoped(),
+  revertirBajaSqlCommand: asClass(RevertirBajaSqlCommand).scoped(),
+  obtenerOperacionQuery: asClass(ObtenerOperacionQuery).scoped(),
   
   // Queries (Scoped)
   getOrganica1ChildrenQuery: asClass(GetOrganica1ChildrenQuery).scoped(),

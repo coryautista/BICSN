@@ -291,4 +291,58 @@ No iniciar la aplicacion Python hasta estabilizar y versionar este contrato.
 - Usuarios y equipos autorizados de Sistemas.
 - Contrato del SP Firebird.
 - Ventana coordinada de ejecucion y reversion.
+
+## Estado de implementacion (Fase 1)
+
+Implementado en el backend:
+
+- Esquema `ajustes` con `ajustes.Operacion` (cabecera inmutable) y
+  `ajustes.OperacionEvento` (append-only) y triggers de inmutabilidad.
+- Vista `ajustes.vOperacionEstado` que deriva el estado actual del ultimo evento.
+- Modulo `src/modules/ajustesOperativos` con CQRS y registro en Awilix.
+- Rutas bajo `/v1/sistemas/ajustes` protegidas por `requireAuth` y rol
+  `ajustes_sistemas`:
+  - `GET /ajustes/bajas` (busqueda con datos personales enmascarados);
+  - `POST /ajustes/bajas/:movimientoId/preview`;
+  - `POST /ajustes/bajas/:movimientoId/revertir-sql`;
+  - `GET /ajustes/operaciones/:uuid`.
+- Guarda `AJUSTE_OPERATIVO_FIREBIRD_PENDIENTE` insertada en la promocion de
+  snapshot y el inicio de aplicacion QNA (`LiquidacionQnaRepository`) y en la
+  generacion de linea de captura. Tolerante a esquema `ajustes` ausente para no
+  romper QNA antes de migrar.
+- La ejecucion de escritura esta deshabilitada por defecto mediante
+  `AJUSTES_OPERATIVOS_EXECUTE_ENABLED=true` (pendiente de la Fase 3).
+
+Migraciones y comandos:
+
+```powershell
+npm run migrate:ajustes:operativo:calidad
+npm run apply:ajustes:operativo:calidad
+npm run migrate:ajustes:operativo:produccion
+npm run apply:ajustes:operativo:produccion
+npm run seed:rol:ajustes:sistemas
+npm run create:usuario:ajustes
+npm run test:ajustes:operativos
+```
+
+Estado de la base por ambiente:
+
+| Ambiente | Esquema `ajustes` | Triggers | Rol `ajustes_sistemas` | Usuario `omg` |
+|---|---|---|---|---|
+| Desarrollo | Aplicado | Aplicados | Creado | Creado |
+| Calidad | Aplicado | Aplicados | Creado | Creado |
+| Produccion | Aplicado | Aplicados | Creado | Creado |
+
+El usuario `omg` (organica `04/24/01/01`, rol `ajustes_sistemas`) se creo en
+Desarrollo, Calidad y Produccion para pruebas del modulo. La contrasena es debil
+y debe rotarse antes de cualquier uso sostenido.
+
+Pendiente de fases siguientes:
+
+- Asignar el rol `ajustes_sistemas` a los usuarios reales de Sistemas en
+  `auth.userRole` por ambiente y retirar el usuario temporal de Produccion.
+- Ejecucion del SP Firebird (Fase 3) y reconciliacion de REVISA.
+- Integracion del cliente Python (Fase 2).
+- Prueba integral del caso inicial en Calidad y luego Produccion con respaldo y
+  ticket.
 - Confirmacion explicita de destino Firebird `AFILIADOS` para la fase del SP.

@@ -3,6 +3,8 @@ import { LineaCapturaPeriodoRepository, LineaCapturaPeriodoRecord } from '../../
 import { getMexicoTodayDateOnly } from '../../../../../utils/sqlServerDate.js';
 import { RevisionScheduler } from '../../../revision/application/RevisionScheduler.js';
 import type { ILiquidacionQnaRepository } from '../../../../liquidacionQna/domain/repositories/ILiquidacionQnaRepository.js';
+import { assertNoAjusteFirebirdPendiente } from '../../../../ajustesOperativos/infrastructure/persistence/AjustesOperativosRepository.js';
+import { getPool } from '../../../../../db/mssql.js';
 
 export interface GenerateLineaCapturaPeriodoParams {
   org0: string;
@@ -40,6 +42,7 @@ export class GenerateLineaCapturaPeriodoCommand {
 
   async createOrReuseFromSnapshot(params: GenerateLineaCapturaPeriodoFromSnapshotParams): Promise<GenerateLineaCapturaPeriodoResult> {
     const periodoInfo = parsePeriodo(params.periodo);
+    await this.assertSinAjustePendiente(params.org0, params.org1, params.organica2, params.organica3, periodoInfo);
     const estado = params.omitirValidacionEstado
       ? null
       : await this.lineaCapturaPeriodoRepo.findEstadoPeriodo(params.org0, params.org1, params.periodo);
@@ -118,6 +121,7 @@ export class GenerateLineaCapturaPeriodoCommand {
 
   async execute(params: GenerateLineaCapturaPeriodoParams): Promise<GenerateLineaCapturaPeriodoResult> {
     const periodoInfo = parsePeriodo(params.periodo);
+    await this.assertSinAjustePendiente(params.org0, params.org1, '01', '01', periodoInfo);
     const estado = params.omitirValidacionEstado
       ? null
       : await this.lineaCapturaPeriodoRepo.findEstadoPeriodo(params.org0, params.org1, params.periodo);
@@ -216,6 +220,19 @@ export class GenerateLineaCapturaPeriodoCommand {
       }
       throw error;
     }
+  }
+
+  private async assertSinAjustePendiente(org0: string, org1: string, org2: string | undefined, org3: string | undefined, periodoInfo: { anio: number; quincena: number }): Promise<void> {
+    const pool = await getPool();
+    await assertNoAjusteFirebirdPendiente(pool.request(), {
+      entidadId: 1,
+      anio: periodoInfo.anio,
+      quincena: periodoInfo.quincena,
+      organica0: org0,
+      organica1: org1,
+      organica2: org2 ?? '01',
+      organica3: org3 ?? '01'
+    });
   }
 
   private async programarRevision(params: GenerateLineaCapturaPeriodoParams | GenerateLineaCapturaPeriodoFromSnapshotParams): Promise<void> {
