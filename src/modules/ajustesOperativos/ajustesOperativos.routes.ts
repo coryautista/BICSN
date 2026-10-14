@@ -48,7 +48,6 @@ export async function ajustesOperativosRoutes(fastify: FastifyInstance) {
         }
       },
       response: {
-        200: { type: 'object' },
         400: RESPUESTA_ERROR,
         401: RESPUESTA_ERROR,
         403: RESPUESTA_ERROR,
@@ -104,7 +103,6 @@ export async function ajustesOperativosRoutes(fastify: FastifyInstance) {
         additionalProperties: false
       },
       response: {
-        200: { type: 'object' },
         400: RESPUESTA_ERROR,
         401: RESPUESTA_ERROR,
         403: RESPUESTA_ERROR,
@@ -165,7 +163,6 @@ export async function ajustesOperativosRoutes(fastify: FastifyInstance) {
         additionalProperties: false
       },
       response: {
-        200: { type: 'object' },
         400: RESPUESTA_ERROR,
         401: RESPUESTA_ERROR,
         403: RESPUESTA_ERROR,
@@ -224,7 +221,6 @@ export async function ajustesOperativosRoutes(fastify: FastifyInstance) {
         properties: { uuid: { type: 'string', format: 'uuid' } }
       },
       response: {
-        200: { type: 'object' },
         401: RESPUESTA_ERROR,
         403: RESPUESTA_ERROR,
         404: RESPUESTA_ERROR

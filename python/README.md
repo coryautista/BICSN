@@ -111,6 +111,20 @@ credenciales, requerira autorizacion adicional y se guardara solo en una
 ubicacion institucional cifrada con politica de retencion. No se generaran
 copias completas en el equipo local.
 
+## Ejecución y pruebas
+
+```powershell
+cd python
+pip install -r requirements.txt
+python -m pytest -q
+python -m determina_ajustes.main --smoke   # ventana en modo offscreen
+python -m determina_ajustes.main           # aplicación de escritorio
+```
+
+Para probar contra Calidad, levante primero el backend local con el `.env` de
+Calidad y seleccione el ambiente «Calidad» en la pantalla Conexión. El login usa
+`POST /v1/auth/login`; el token se guarda en el llavero del sistema.
+
 ## Fuera de alcance
 
 - Acceso directo a bases de datos.

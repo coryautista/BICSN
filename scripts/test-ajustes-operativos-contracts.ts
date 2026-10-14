@@ -44,6 +44,7 @@ assert.match(repo, /await transaction\.commit\(\)/);
 assert.match(repo, /await transaction\.rollback\(\)\.catch/);
 
 assert.match(routes, /requireRole\('ajustes_sistemas'\)/);
+assert.doesNotMatch(routes, /200: \{ type: 'object' \}/);
 assert.match(routes, /\/ajustes\/bajas/);
 assert.match(routes, /\/ajustes\/bajas\/:movimientoId\/preview/);
 assert.match(routes, /\/ajustes\/bajas\/:movimientoId\/revertir-sql/);
