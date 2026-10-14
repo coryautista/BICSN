@@ -85,3 +85,12 @@ vite.config.ts.timestamp-*
 # Local backups and personal files
 *.bak
 /[326 p.m., 2582025] Cesar Celis ISS.txt
+
+# Local operational files with credentials or production evidence
+/0
+/AP_D_ORIGEN_*.xlsx
+/*Cesar Celis ISS.txt
+/consultar_firebird_prod.bat
+/deploy_calidad.template.sh
+/generar_rar.bat
+/subir.bat
