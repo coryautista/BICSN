@@ -42,7 +42,9 @@ export class GenerateLineaCapturaPeriodoCommand {
 
   async createOrReuseFromSnapshot(params: GenerateLineaCapturaPeriodoFromSnapshotParams): Promise<GenerateLineaCapturaPeriodoResult> {
     const periodoInfo = parsePeriodo(params.periodo);
-    await this.assertSinAjustePendiente(params.org0, params.org1, params.organica2, params.organica3, periodoInfo);
+    if (!params.omitirValidacionEstado) {
+      await this.assertSinAjustePendiente(params.org0, params.org1, params.organica2, params.organica3, periodoInfo);
+    }
     const estado = params.omitirValidacionEstado
       ? null
       : await this.lineaCapturaPeriodoRepo.findEstadoPeriodo(params.org0, params.org1, params.periodo);
@@ -260,11 +262,13 @@ export class GenerateLineaCapturaPeriodoCommand {
     if (record.org0 !== params.org0 || record.org1 !== params.org1 || record.periodo !== params.periodo) {
       throw new Error('QNA_SNAPSHOT_SCOPE_MISMATCH');
     }
-    if (record.importeA2 !== importeA2) this.throwAmountMismatch(record.importeA2, importeA2);
+    const importeComparable = record.ajusteExcepcional ? record.importeOriginalA2 : record.importeA2;
+    if (importeComparable !== importeA2) this.throwAmountMismatch(importeComparable, importeA2);
   }
 
   private throwPeriodConflict(record: LineaCapturaPeriodoRecord, liquidacionSnapshotId: string, importeA2: string): never {
-    if (record.importeA2 !== importeA2) this.throwAmountMismatch(record.importeA2, importeA2);
+    const importeComparable = record.ajusteExcepcional ? record.importeOriginalA2 : record.importeA2;
+    if (importeComparable !== importeA2) this.throwAmountMismatch(importeComparable, importeA2);
     const error = new Error('LINEA_CAPTURA_SNAPSHOT_CONFLICT') as Error & { details?: Record<string, string | null> };
     error.details = { liquidacionSnapshotId, liquidacionSnapshotIdLinea: record.liquidacionSnapshotId };
     throw error;

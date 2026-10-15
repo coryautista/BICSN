@@ -54,7 +54,9 @@ function lineaCapturaPeriodoResponseSchema() {
       estatus: { type: 'string' },
       reutilizada: { type: 'boolean' },
       createdAt: { type: 'string', nullable: true },
-      updatedAt: { type: 'string', nullable: true }
+      updatedAt: { type: 'string', nullable: true },
+      ajusteExcepcional: { type: 'boolean' },
+      importeOriginalA2: { type: 'string' }
     }
   };
 }

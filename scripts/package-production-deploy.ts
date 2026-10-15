@@ -52,6 +52,7 @@ const files = [
   'database/migrations/20260902_25_verify_firebird_organica_credential.sql',
   'database/migrations/20260913_26_add_firebird_organica_credential_rol_entidad.sql',
   'database/migrations/20260913_27_verify_firebird_organica_credential_rol_entidad.sql',
+  'database/migrations/20261015_28_create_linea_pago_ajuste.sql',
   'Dockerfile',
   'package.json',
   'package-lock.json',

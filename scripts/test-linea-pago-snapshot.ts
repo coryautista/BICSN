@@ -25,6 +25,7 @@ const record = (importeA2: string): LineaCapturaPeriodoRecord => ({
   fechaLimite: '2026-08-20', fechaCondensada: '4700', montoCondensado: 0,
   digitoVerificador: '54', usuarioId: 'test', estatus: 'VIGENTE',
   createdAt: '2026-08-18T00:00:00.000Z', updatedAt: null,
+  ajusteExcepcional: false, importeOriginalA2: importeA2,
 });
 
 const params = {
@@ -73,6 +74,11 @@ await assert.rejects(
   'an exact 0.01 mismatch must block reuse',
 );
 assert.equal(historicalCalls, 0, 'mismatch handling must remain on the snapshot path');
+
+stored = { ...record('100.00'), ajusteExcepcional: true, importeOriginalA2: '100.01' };
+const adjusted = await command.getExistingFromSnapshot(params);
+assert.equal(adjusted.importeA2, '100.00');
+assert.equal(adjusted.importeOriginalA2, '100.01');
 
 stored=record('100.01');const terminalExisting=await command.getExistingFromSnapshot(params);assert.equal(terminalExisting.reutilizada,true);assert.equal(createCalls,1);
 stored=null;await assert.rejects(()=>command.getExistingFromSnapshot(params),(error:any)=>error?.message==='QNA_TERMINADO_LINEA_PAGO_INTEGRIDAD_INVALIDA');assert.equal(createCalls,1,'terminal lookup must never create');

@@ -28,6 +28,8 @@ export interface LineaCapturaPeriodoRecord {
   estatus: string;
   createdAt: string | null;
   updatedAt: string | null;
+  ajusteExcepcional: boolean;
+  importeOriginalA2: string;
 }
 
 export interface CreateLineaCapturaPeriodoData {
@@ -77,12 +79,12 @@ export class LineaCapturaPeriodoRepository {
       periodo: String(row.Periodo ?? row.periodo).trim(),
       quincena: Number(row.Quincena ?? row.quincena),
       anio: Number(row.Anio ?? row.anio),
-      importe: Number(row.Importe ?? row.importe),
-      importeA2: this.formatA2(row.ImporteA2 ?? row.importeA2 ?? row.Importe ?? row.importe),
+      importe: Number(row.ImporteEfectivo ?? row.Importe ?? row.importe),
+      importeA2: this.formatA2(row.ImporteEfectivoA2 ?? row.ImporteA2 ?? row.importeA2 ?? row.Importe ?? row.importe),
       liquidacionSnapshotId: row.LiquidacionSnapshotId === null || row.LiquidacionSnapshotId === undefined
         ? (row.liquidacionSnapshotId === null || row.liquidacionSnapshotId === undefined ? null : String(row.liquidacionSnapshotId))
         : String(row.LiquidacionSnapshotId),
-      lineaCaptura: String(row.LineaCaptura ?? row.lineaCaptura),
+      lineaCaptura: String(row.LineaCapturaEfectiva ?? row.LineaCaptura ?? row.lineaCaptura),
       referencia4: String(row.Referencia4 ?? row.referencia4),
       fechaInicioPeriodo: this.formatDate(row.FechaInicioPeriodo ?? row.fechaInicioPeriodo),
       fechaFinalPeriodo: this.formatDate(row.FechaFinalPeriodo ?? row.fechaFinalPeriodo),
@@ -92,12 +94,14 @@ export class LineaCapturaPeriodoRepository {
       tipoReferenciaValidacion: String(row.TipoReferenciaValidacion ?? row.tipoReferenciaValidacion),
       fechaLimite: this.formatDate(row.FechaLimite ?? row.fechaLimite),
       fechaCondensada: String(row.FechaCondensada ?? row.fechaCondensada),
-      montoCondensado: Number(row.MontoCondensado ?? row.montoCondensado),
-      digitoVerificador: String(row.DigitoVerificador ?? row.digitoVerificador),
+      montoCondensado: Number(row.MontoCondensadoEfectivo ?? row.MontoCondensado ?? row.montoCondensado),
+      digitoVerificador: String(row.DigitoVerificadorEfectivo ?? row.DigitoVerificador ?? row.digitoVerificador),
       usuarioId: row.UsuarioId ?? row.usuarioId ?? null,
       estatus: String(row.Estatus ?? row.estatus),
       createdAt: this.formatDateTime(row.CreatedAt ?? row.createdAt),
-      updatedAt: this.formatDateTime(row.UpdatedAt ?? row.updatedAt)
+      updatedAt: this.formatDateTime(row.UpdatedAt ?? row.updatedAt),
+      ajusteExcepcional: Boolean(row.LineaCapturaPeriodoAjusteId),
+      importeOriginalA2: this.formatA2(row.ImporteOriginalA2 ?? row.Importe ?? row.importe)
     };
   }
 
@@ -114,12 +118,20 @@ export class LineaCapturaPeriodoRepository {
     }
 
     const result = await request.query(`
-      SELECT TOP 1 *, CONVERT(varchar(40), Importe) AS ImporteA2
-      FROM pagos.LineaCapturaPeriodo
-      WHERE Org0 = @org0
-        AND Org1 = @org1
-        AND Periodo = @periodo
-        AND Estatus = 'VIGENTE'
+      SELECT TOP 1 l.*,
+        CONVERT(varchar(40),l.Importe) ImporteOriginalA2,
+        COALESCE(a.ImporteAjustado,l.Importe) ImporteEfectivo,
+        CONVERT(varchar(40),COALESCE(a.ImporteAjustado,l.Importe)) ImporteEfectivoA2,
+        COALESCE(a.LineaCapturaAjustada,l.LineaCaptura) LineaCapturaEfectiva,
+        COALESCE(a.MontoCondensadoAjustado,l.MontoCondensado) MontoCondensadoEfectivo,
+        COALESCE(a.DigitoVerificadorAjustado,l.DigitoVerificador) DigitoVerificadorEfectivo,
+        a.LineaCapturaPeriodoAjusteId
+      FROM pagos.LineaCapturaPeriodo l
+      LEFT JOIN pagos.LineaCapturaPeriodoAjuste a ON a.LineaCapturaPeriodoId=l.LineaCapturaPeriodoId AND a.Estatus='ACTIVO'
+      WHERE l.Org0 = @org0
+        AND l.Org1 = @org1
+        AND l.Periodo = @periodo
+        AND l.Estatus = 'VIGENTE'
         ${importeFilter}
       ORDER BY CreatedAt DESC
     `);
@@ -131,10 +143,18 @@ export class LineaCapturaPeriodoRepository {
     const result = await this.mssqlPool.request()
       .input('liquidacionSnapshotId', sql.BigInt, liquidacionSnapshotId)
       .query(`
-        SELECT TOP 1 *, CONVERT(varchar(40), Importe) AS ImporteA2
-        FROM pagos.LineaCapturaPeriodo
-        WHERE LiquidacionSnapshotId = @liquidacionSnapshotId
-        ORDER BY CreatedAt DESC
+        SELECT TOP 1 l.*,
+          CONVERT(varchar(40),l.Importe) ImporteOriginalA2,
+          COALESCE(a.ImporteAjustado,l.Importe) ImporteEfectivo,
+          CONVERT(varchar(40),COALESCE(a.ImporteAjustado,l.Importe)) ImporteEfectivoA2,
+          COALESCE(a.LineaCapturaAjustada,l.LineaCaptura) LineaCapturaEfectiva,
+          COALESCE(a.MontoCondensadoAjustado,l.MontoCondensado) MontoCondensadoEfectivo,
+          COALESCE(a.DigitoVerificadorAjustado,l.DigitoVerificador) DigitoVerificadorEfectivo,
+          a.LineaCapturaPeriodoAjusteId
+        FROM pagos.LineaCapturaPeriodo l
+        LEFT JOIN pagos.LineaCapturaPeriodoAjuste a ON a.LineaCapturaPeriodoId=l.LineaCapturaPeriodoId AND a.Estatus='ACTIVO'
+        WHERE l.LiquidacionSnapshotId = @liquidacionSnapshotId
+        ORDER BY l.CreatedAt DESC
       `);
 
     return result.recordset[0] ? this.mapRow(result.recordset[0]) : null;
@@ -146,13 +166,21 @@ export class LineaCapturaPeriodoRepository {
       .input('org1', sql.Char(2), org1)
       .input('fechaMexicoHoy', sql.Date, fechaMexicoHoy)
       .query(`
-        SELECT TOP 1 *, CONVERT(varchar(40), Importe) AS ImporteA2
-        FROM pagos.LineaCapturaPeriodo
-        WHERE Org0 = @org0
-          AND Org1 = @org1
-          AND Estatus = 'VIGENTE'
-          AND FechaFinVigencia >= @fechaMexicoHoy
-        ORDER BY FechaFinVigencia DESC, CreatedAt DESC
+        SELECT TOP 1 l.*,
+          CONVERT(varchar(40),l.Importe) ImporteOriginalA2,
+          COALESCE(a.ImporteAjustado,l.Importe) ImporteEfectivo,
+          CONVERT(varchar(40),COALESCE(a.ImporteAjustado,l.Importe)) ImporteEfectivoA2,
+          COALESCE(a.LineaCapturaAjustada,l.LineaCaptura) LineaCapturaEfectiva,
+          COALESCE(a.MontoCondensadoAjustado,l.MontoCondensado) MontoCondensadoEfectivo,
+          COALESCE(a.DigitoVerificadorAjustado,l.DigitoVerificador) DigitoVerificadorEfectivo,
+          a.LineaCapturaPeriodoAjusteId
+        FROM pagos.LineaCapturaPeriodo l
+        LEFT JOIN pagos.LineaCapturaPeriodoAjuste a ON a.LineaCapturaPeriodoId=l.LineaCapturaPeriodoId AND a.Estatus='ACTIVO'
+        WHERE l.Org0 = @org0
+          AND l.Org1 = @org1
+          AND l.Estatus = 'VIGENTE'
+          AND l.FechaFinVigencia >= @fechaMexicoHoy
+        ORDER BY l.FechaFinVigencia DESC, l.CreatedAt DESC
       `);
 
     return result.recordset[0] ? this.mapRow(result.recordset[0]) : null;
