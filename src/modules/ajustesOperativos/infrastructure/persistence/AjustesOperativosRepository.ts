@@ -38,6 +38,10 @@ export interface RevertirBajaParams {
   evidenciaHash: string;
   ipAddress?: string;
   userAgent?: string;
+  firebirdPreconfirmado?: {
+    destino: 'AFILIADOS';
+    detalle: string;
+  };
 }
 
 const ESTADOS_LIBERAN = `'FIREBIRD_CONFIRMADO','REVISA_RECONCILIADA','COMPLETADA','CANCELADA','FALLIDA'`;
@@ -143,7 +147,7 @@ export class AjustesOperativosRepository {
       LEFT JOIN ajustes.vOperacionEstado opEst ON opEst.OperacionId=op.OperacionId
       WHERE m.id=@MovimientoId;
 
-      SELECT TOP (1) d.*,c.TipoCarga,c.EsVigente,c.Estatus CargaEstatus,c.Id CargaId,
+      SELECT TOP (1) d.*,c.TipoCarga,c.EsVigente,c.Estatus CargaEstatus,c.Id CargaIdReal,
         (SELECT COUNT(*) FROM dbo.NominaAplicacionQnalDetalle t WHERE t.CargaId=c.Id) CargaDetalles,
         (SELECT COUNT(*) FROM dbo.NominaAplicacionQnalDetalleHistorial h WHERE h.CargaId=c.Id OR h.CargaReemplazoId=c.Id) CargaHistoricos,
         (SELECT COUNT(*) FROM dbo.NominaAplicacionQnalSincronizacion s WHERE s.CargaId=c.Id) CargaSincronizaciones,
@@ -214,7 +218,7 @@ export class AjustesOperativosRepository {
       },
       nomina: nomina ? {
         detalleId: Number(nomina.Id),
-        cargaId: Number(nomina.CargaId),
+        cargaId: Number(nomina.CargaIdReal),
         movimiento: String(nomina.Movimiento).trim(),
         fechaMovimiento: nomina.FechaMovimiento ? new Date(nomina.FechaMovimiento).toISOString() : null,
         diasLaborados: nomina.DiasLaborados == null ? null : Number(nomina.DiasLaborados),
@@ -462,6 +466,14 @@ export class AjustesOperativosRepository {
       await this.insertarEvento(transaction, operacionId, 'SQL_REVERTIDO_FIREBIRD_PENDIENTE',
         `Reversion SQL aplicada; carga sintetica ${cargaEliminada === 1 ? 'eliminada' : 'conservada por dependencias'}; Firebird pendiente`, null, hashActual, params.actor);
 
+      const estadoFinal: AjustesEstado = params.firebirdPreconfirmado ? 'FIREBIRD_CONFIRMADO' : 'SQL_REVERTIDO_FIREBIRD_PENDIENTE';
+      if (params.firebirdPreconfirmado) {
+        await this.insertarEvento(transaction, operacionId, 'FIREBIRD_CONFIRMADO',
+          params.firebirdPreconfirmado.detalle,
+          JSON.stringify({ destino: params.firebirdPreconfirmado.destino, verificacion: 'EXTERNA_PREVIA' }),
+          hashActual, params.actor);
+      }
+
       const verificacion = await new sql.Request(transaction)
         .input('AfiliadoId', sql.Int, mov.afiliadoId)
         .input('MovimientoId', sql.Int, mov.movimientoId)
@@ -475,14 +487,14 @@ export class AjustesOperativosRepository {
         throw bajaNoElegible('verificacion post-afiliado fallo');
       }
       if (String(sets[1][0]?.estatus).trim() !== 'C') throw bajaNoElegible('verificacion post-movimiento fallo');
-      if (String(sets[2][0]?.EstadoActual).trim() !== 'SQL_REVERTIDO_FIREBIRD_PENDIENTE') {
+      if (String(sets[2][0]?.EstadoActual).trim() !== estadoFinal) {
         throw bajaNoElegible('verificacion post-estado fallo');
       }
 
       await transaction.commit();
       return {
         operacionUuid,
-        estado: 'SQL_REVERTIDO_FIREBIRD_PENDIENTE' as AjustesEstado,
+        estado: estadoFinal,
         afiliadoId: mov.afiliadoId,
         movimientoId: mov.movimientoId,
         nominaDetalleId: nomina.detalleId,
