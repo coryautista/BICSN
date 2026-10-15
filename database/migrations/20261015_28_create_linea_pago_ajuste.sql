@@ -37,9 +37,9 @@ BEGIN
   CREATE UNIQUE INDEX UX_LineaCapturaPeriodoAjuste_Activo ON pagos.LineaCapturaPeriodoAjuste(LineaCapturaPeriodoId) WHERE Estatus='ACTIVO';
 END;
 
-CREATE OR ALTER TRIGGER pagos.TR_LineaCapturaPeriodoAjuste_NoDelete
+EXEC(N'CREATE OR ALTER TRIGGER pagos.TR_LineaCapturaPeriodoAjuste_NoDelete
 ON pagos.LineaCapturaPeriodoAjuste INSTEAD OF DELETE AS
 BEGIN
   SET NOCOUNT ON;
-  THROW 51802, 'LINEA_PAGO_AJUSTE_NO_ELIMINABLE', 1;
-END;
+  THROW 51802, ''LINEA_PAGO_AJUSTE_NO_ELIMINABLE'', 1;
+END;');
