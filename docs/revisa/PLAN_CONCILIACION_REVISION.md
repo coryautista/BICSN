@@ -38,7 +38,7 @@ Este ajuste no cambia las fuentes ni fórmulas de los conceptos. Su alcance oper
 - Reporte JSON de éxito o error en SFTP.
 - Cálculo en el worker de los conceptos automáticos 2 y 6 al 13, 15 y 16; los conceptos 1/3/4/5 pertenecen al cierre de movimientos y el concepto 14 queda fuera del worker.
 - Captura administrativa del concepto 14 sin reprocesar los conceptos automáticos.
-- Normalización del concepto 6 a la QNA par inmediata siguiente cuando la QNA solicitada es impar.
+- Normalización del concepto 6 a la QNA par inmediata siguiente cuando la QNA solicitada es impar y exclusión de registros `ACTIVO = 'X'` (DEFUNCION).
 - Cálculo del concepto 12 mediante `AP_G_SALDO_FONDO(org0, org1, periodo)`.
 - Aplicación anual de los conceptos 8 y 11 exclusivamente en período `01`; en `02-24` se guardan en cero sin consultar Firebird.
 - Cierre ordenado del worker ante `SIGINT` y `SIGTERM`.
@@ -243,7 +243,7 @@ La referencia técnica completa se mantiene en [`CONCEPTOS_REVISION.md`](./CONCE
 
 ## Reglas confirmadas de los conceptos 6 y 12
 
-El concepto 6 utiliza `AP_G_FONDOS_REINGRESO_ORD(periodo)`. El período tiene formato `QQAA`; cuando `QQ` es impar, el procedimiento se consulta con la QNA par inmediata siguiente, conservando el año. El resultado se registra en el período REVISA original.
+El concepto 6 utiliza `AP_G_FONDOS_REINGRESO_ORD(periodo)` y selecciona únicamente `TIPO_T_R_B = 'TRASPASO'`, `ACTIVO <> 'X'` y la orgánica histórica `HORG0/HORG1/HORG2/HORG3` de la tarea. El filtro de activo excluye DEFUNCION. El período tiene formato `QQAA`; cuando `QQ` es impar, el procedimiento se consulta con la QNA par inmediata siguiente, conservando el año. El resultado se registra en el período REVISA original.
 
 ```text
 0126 -> consulta 0226

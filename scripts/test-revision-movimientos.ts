@@ -258,6 +258,8 @@ const [loteSource, servicioSource, containerSource, routeSource, workerSource, r
   readFile(new URL('../src/modules/afiliado/application/commands/AplicarBDIssspeaQNACommand.ts', import.meta.url), 'utf8')
 ]);
 assert.match(loteSource, /SELECT TOP 1 AfectacionId, EntidadId, Quincena, Anio, Org2, Org3/);
+assert.match(revisionRepoSource, /TRIM\(ACTIVO\)\s*<>\s*\?/);
+assert.match(workerSource, /ACTIVO <> 'X'/);
 assert.match(loteSource, /Number\.isInteger\(entidadId\)[\s\S]*entidadId <= 0/);
 assert.match(loteSource, /String\(row\.Org2 \?\? '01'\)[\s\S]*String\(row\.Org3 \?\? '01'\)/);
 assert.match(loteSource, /if \(registrosActualizados !== 1\)[\s\S]*BITACORA_APLICACION_MOVIMIENTOS_NO_ACTUALIZADA/);

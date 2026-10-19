@@ -153,6 +153,7 @@ La eliminación se limita a la presentación no navegable de Entidad. No elimina
 | Persistencia e histórico idempotentes | `IMPLEMENTADO_LOCAL` | Guardado transaccional compartido con `INSERT`, `UPDATE` y `SIN_CAMBIOS`. |
 | Exponer contexto en respuesta de movimientos | `IMPLEMENTADO_LOCAL` | Respuesta incluye `EntidadId`, finalización, orgánicas 2/3 y resultados de revisión. |
 | Excluir carrera con aplicación QNA y worker | `IMPLEMENTADO_LOCAL` | Applock durante cálculo/guardado; estados Firebird activos/inciertos y REVISA ya programada/terminada responden 409. |
+| Excluir DEFUNCION del concepto 6 | `IMPLEMENTADO_LOCAL` | `calcularTraspasos` filtra `TRIM(ACTIVO) <> 'X'`; las QNAs nuevas lo aplican automáticamente y el reproceso autorizado se limita a `1926`. |
 | Prueba aislada automatizada | `IMPLEMENTADO_LOCAL` | Existe `npm run test:revision:movimientos`. |
 | Build y prueba aislada en este seguimiento | `PASS_LOCAL` | `npm run build` y `npm run test:revision:movimientos` correctos. |
 | Regresiones REVISA y QNA | `PASS_LOCAL` | Concepto 2/días, FTP opcional, estado FTP, concepto 13/AP_DN y phase11 correctos. |

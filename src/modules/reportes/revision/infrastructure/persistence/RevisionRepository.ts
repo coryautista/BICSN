@@ -362,10 +362,12 @@ export class RevisionRepository {
         COALESCE(SUM(FAI), 0) AS FAI
       FROM AP_G_FONDOS_REINGRESO_ORD(?)
       WHERE TRIM(TIPO_T_R_B) = ?
+        AND TRIM(ACTIVO) <> ?
         AND HORG0 = ? AND HORG1 = ? AND HORG2 = ? AND HORG3 = ?
     `, [
       periodoConsulta,
       'TRASPASO',
+      'X',
       tarea.org0,
       tarea.org1,
       tarea.org2,

@@ -335,13 +335,14 @@ Se consideran únicamente los registros que cumplan:
 
 ```sql
 TRIM(TIPO_T_R_B) = 'TRASPASO'
+AND TRIM(ACTIVO) <> 'X'
 AND HORG0 = org0
 AND HORG1 = org1
 AND HORG2 = '01'
 AND HORG3 = '01'
 ```
 
-La orgánica utilizada es la histórica o de origen, representada por `HORG0`, `HORG1`, `HORG2` y `HORG3`. Las tareas REVISA se programan actualmente con `org2 = '01'` y `org3 = '01'`.
+La orgánica utilizada es la histórica o de origen, representada por `HORG0`, `HORG1`, `HORG2` y `HORG3`. Las tareas REVISA se programan actualmente con `org2 = '01'` y `org3 = '01'`. El filtro `ACTIVO <> 'X'` excluye registros con estado DEFUNCION del concepto 6.
 
 ### Mapeo de importes
 

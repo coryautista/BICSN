@@ -87,7 +87,7 @@ export class RevisionWorker {
         },
         {
           numeroConcepto: 6,
-          fuente: "AP_G_FONDOS_REINGRESO_ORD (TIPO_T_R_B = 'TRASPASO', orgánica HORG)",
+          fuente: "AP_G_FONDOS_REINGRESO_ORD (TIPO_T_R_B = 'TRASPASO', ACTIVO <> 'X', orgánica HORG)",
           calcular: () => this.revisionRepo.calcularTraspasos(tarea)
         },
         {
