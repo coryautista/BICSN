@@ -111,8 +111,12 @@ El portal admin (`/v1/auth/admin/login`) sigue vetado para estas cuentas
 
 ## Pendientes
 
-1. Desplegar el backend corregido (politica organica alfanumerica) en Calidad;
-   hasta entonces las rutas con ambito rechazan `B1` con
-   `ORGANICA_SCOPE_REQUIRED` (el login ya funciona).
-2. Prueba funcional en el frontend Entidad con ambas cuentas.
+1. ~~Desplegar el backend corregido en Calidad~~: completado el `2026-10-26`
+   (`subir.bat calidad`, artefacto `BICSN-calidad-20261026T050335Z.tar.gz`,
+   commit `cfeae6a`, `/health` 200, contenedor Produccion sin cambios).
+   Verificado: `GET /v1/categoria-puesto-org/me` con token `Captura_UNITI`
+   devuelve exactamente las 4 categorias de `04/B1/01/01` (el alcance
+   alfanumerico `B1` resuelve sin `ORGANICA_SCOPE_REQUIRED`).
+2. Prueba funcional completa en el frontend Entidad con ambas cuentas (el
+   frontend sigue sin publicarse por Pageant/llave en `des@10.20.1.90`).
 3. Produccion solo con autorizacion explicita, preview y respaldo propios.

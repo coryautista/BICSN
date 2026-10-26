@@ -50,10 +50,11 @@ digitos.
 
 ### Despliegue pendiente
 
-La correccion vive en el repositorio; el backend desplegado en Calidad
-(`10.20.1.92:8080`) aun no la incluye. El login ya funciona (la autenticacion no
-usa la politica), pero las rutas con ambito organico rechazaran `A2` con
-`ORGANICA_SCOPE_REQUIRED` hasta desplegar la version corregida.
+~~La correccion vive en el repositorio; el backend desplegado en Calidad aun
+no la incluye~~: desplegado el `2026-10-26` con commit `cfeae6a` (artefacto
+`BICSN-calidad-20261026T050335Z.tar.gz`, `/health` 200). Verificado con token
+de `Captura_IAPEMI`: `GET /v1/categoria-puesto-org/me` devuelve exactamente
+las 22 categorias de `04/A2/01/01`, sin `ORGANICA_SCOPE_REQUIRED`.
 
 ## Evidencia de ejecucion
 
