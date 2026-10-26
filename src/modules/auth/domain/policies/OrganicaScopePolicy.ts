@@ -2,7 +2,7 @@ import { normalizeClaveOrganica } from '../../../../utils/organica.js';
 
 function normalizeScopeValue(value: string | number | null | undefined): string | null {
   const normalized = normalizeClaveOrganica(value);
-  return normalized && /^\d{2}$/.test(normalized) ? normalized : null;
+  return normalized && /^[A-Z0-9]{2}$/.test(normalized) ? normalized : null;
 }
 
 export interface AuthenticatedUser {

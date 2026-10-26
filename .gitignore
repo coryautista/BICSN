@@ -85,6 +85,7 @@ vite.config.ts.timestamp-*
 # Local backups and personal files
 *.bak
 /[326 p.m., 2582025] Cesar Celis ISS.txt
+/docs/categoriaPuesto/*.xlsx
 
 # Local operational files with credentials or production evidence
 /0

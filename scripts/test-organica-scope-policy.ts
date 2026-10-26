@@ -72,6 +72,17 @@ expectForbidden(
   'ORGANICA_SCOPE_REQUIRED'
 );
 
+// Orgnicas alfanumericas (p.ej. IAPEMI 04/A2/01/01) deben resolverse sin rejection.
+assert.deepEqual(
+  resolveOrganicaScope(user({ idOrganica1: 'A2', roles: ['Capturista'] }), {}, 4),
+  { entidadId: 1, organica0: '04', organica1: 'A2', organica2: '01', organica3: '01' }
+);
+
+expectForbidden(
+  () => resolveOrganicaScope(user({ idOrganica1: 'A2', roles: ['Capturista'] }), { organica0: '04', organica1: '24', organica2: '01', organica3: '01' }, 4),
+  'ORGANICA_SCOPE_FORBIDDEN'
+);
+
 function replyRecorder() {
   const state: { statusCode?: number; body?: unknown } = {};
   return {
