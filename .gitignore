@@ -105,3 +105,4 @@ venv/
 .pytest_cache/
 dist-python/
 *.egg-info/
+.~lock.*#
