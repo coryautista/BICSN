@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import sql from 'mssql';
 import 'dotenv/config';
-import { DATABASE_ENVIRONMENTS, assertDatabaseEnvironment } from '../src/config/databaseEnvironments.js';
+import { DATABASE_ENVIRONMENTS, PRODUCTION_FIREBIRD_TARGETS, assertDatabaseEnvironment } from '../src/config/databaseEnvironments.js';
 
 function argumentValue(name: string): string | undefined {
   const prefix = `--${name}=`;
@@ -23,6 +23,17 @@ assert.ok(!onlyOrg1 || /^[A-Z0-9]{2}$/.test(onlyOrg1), 'ORG1_INVALIDA');
 const target = DATABASE_ENVIRONMENTS[environment];
 process.env.SQLSERVER_DB = target.sqlDatabase;
 process.env.FIREBIRD_DATABASE = target.firebirdDatabase;
+if (environment === 'PRODUCCION') {
+  const productionTarget = (argumentValue('firebird-target') ?? '').trim().toUpperCase();
+  if (productionTarget !== 'AFILIADOS' && productionTarget !== 'QNA1326') {
+    throw new Error('PRODUCTION_FIREBIRD_TARGET_REQUERIDO: use AFILIADOS o QNA1326');
+  }
+  const firebird = PRODUCTION_FIREBIRD_TARGETS[productionTarget as keyof typeof PRODUCTION_FIREBIRD_TARGETS];
+  process.env.FIREBIRD_DATABASE = firebird.database;
+  process.env.FIREBIRD_HOST = firebird.host;
+  process.env.FIREBIRD_PORT = String(firebird.port);
+}
+const firebirdDatabase = process.env.FIREBIRD_DATABASE!;
 process.env.FIREBIRD_CATALOG_ENABLED = 'true';
 assertDatabaseEnvironment(environment, process.env.SQLSERVER_DB, process.env.FIREBIRD_DATABASE);
 
@@ -81,7 +92,7 @@ try {
     check: 'FIREBIRD_CATALOG_CONNECTION',
     environment,
     sqlDatabase: target.sqlDatabase,
-    firebirdDatabase: target.firebirdDatabase,
+    firebirdDatabase,
     readOnly: true,
     secretsPrinted: false,
     checks,

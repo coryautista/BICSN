@@ -33,8 +33,8 @@ try {
     ['SecretoCifrado', 'varbinary', -1, false],
     ['RolFirebird', 'varchar', 64, true],
     ['Activo', 'bit', 1, false],
-    ['FechaAlta', 'datetime2', 8, false],
-    ['FechaRotacion', 'datetime2', 8, true],
+    ['FechaAlta', 'datetime2', 7, false],
+    ['FechaRotacion', 'datetime2', 7, true],
     ['RolFirebirdEntidad', 'varchar', 64, true],
   ];
   const actualColumns = metadata.recordsets[1].map((row) => [
