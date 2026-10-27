@@ -143,7 +143,7 @@ Hashes de evidencia:
 
 ```text
 Archivo:      9B02A716B48F3154685F7C6A47B8E01C6DF3F86FB3D4CC7E729C45C341848531
-Tabulador:    3D152130F0B748EF1A9D384FD3A9D60FB53FA6DE4AA979CB5788AF1E7F3A7EBB
+Tabulador:    A8ACF2A70E05CDF911A385AAE64C59452E3A884AD159D47C4F086267E2FEF20E
 Asignaciones: DE9F0A89638901FC1820B55615C390074A6FF3886ECDF30521BBBDEFC054678C
 Respaldo SQL: DB1D6FA48CB159C77AA13A4489DE2E376410257BF4D646527C4880130BD6F32B
 ```
@@ -155,6 +155,37 @@ El respaldo logico contiene el esquema completo, `76,198` sentencias `INSERT`,
 La segunda ejecucion con la misma fuente produjo cero catalogos, categorias y
 relaciones nuevas, comprobando idempotencia. El verificador independiente
 confirmo el esquema, los hashes, los 22 registros y cero inconsistencias.
+
+### Correccion de porcentajes mostrados (2026-10-26)
+
+La columna `H` (`Porcentaje`) del tabulador tiene formato entero (`0`), pero tres
+celdas guardaban valores internos con decimales ocultos. El primer import tomo el
+valor interno; se corrigio para persistir el valor que muestra Excel:
+
+| Categoria | Valor interno original | Mostrado / persistido |
+| --------- | ---------------------: | --------------------: |
+| `20 D`    |    `85.94114671759151` |                  `86` |
+| `80 C`    |    `64.67195322850702` |                  `65` |
+| `20 B`    |    `75.47489721660246` |                  `75` |
+
+El parser ahora respeta el formato visible de la celda (`displayedNumber`) y
+exige porcentajes enteros entre 0 y 100. La cotizacion interna del Excel sigue
+validandose contra el valor crudo para comprobar integridad de la fuente.
+
+Reparacion aplicada en Calidad con
+`--repair-porcentaje --execute --confirm-quality=SII-ISSSSPEA`:
+
+- 3 filas de `afi.CategoriaPuestoOrg` actualizadas.
+- 4 filas de `afi.AfiliadoOrg` sincronizadas con el nuevo porcentaje.
+- `CategoriasHash` del catalogo recalculado a
+  `A8ACF2A70E05CDF911A385AAE64C59452E3A884AD159D47C4F086267E2FEF20E`.
+- Reejecucion con la misma bandera: 0 catalogos, 0 categorias, 0 porcentajes,
+  0 relaciones y 0 hashes escritos.
+- Verificador independiente: `IAPEMI_CALIDAD_VERIFICACION_OK`, incluyendo
+  `Porcentaje<>ROUND(Porcentaje,0)` como inconsistencia.
+
+La huella del archivo fuente no cambia; cambia la interpretacion logica del
+tabulador, por eso el `CategoriasHash` nuevo es el vigente para IAPEMI `2026-A`.
 
 ### Carga de afiliados y relaciones en Calidad
 

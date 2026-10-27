@@ -56,6 +56,7 @@ type Resolution = { classification: Classification; afiliadoOrgId?: number; cate
 type HashColumns = { file: string; categories: string; assignments: string };
 
 const execute = process.argv.includes('--execute');
+const repairPercentage = process.argv.includes('--repair-porcentaje');
 const inputArgument = argumentValue('--input') ?? process.argv.find((value) => /\.xlsx$/i.test(value));
 const requestedBackupReference = (
   argumentValue('--backup-reference')
@@ -93,6 +94,7 @@ try {
     throw new Error('VERIFICADOR_20261025_33_SIN_MARCADOR:CATEGORIA_PUESTO_VERSIONADO_VERIFICACION_OK');
   }
 
+  if (repairPercentage) await setAuditContext(transaction);
   const hashColumns = await resolveHashColumns(transaction);
   const catalog = await ensureCatalog(transaction, parsed, hashColumns);
   const categoryState = await ensureCategories(transaction, catalog.id, parsed.categories);
@@ -121,6 +123,32 @@ try {
     }
   }
 
+  let porcentajeSnapshotUpdated = 0;
+  if (repairPercentage) {
+    await setAuditContext(transaction);
+    const pending = await new sql.Request(transaction)
+      .input('CatalogoId', sql.BigInt, catalog.id)
+      .query(`
+        SELECT COUNT(*) Pendientes
+        FROM afi.AfiliadoOrg ao
+        JOIN afi.CategoriaPuestoOrg cp ON cp.CategoriaPuestoOrgId=ao.CategoriaPuestoOrgId
+        WHERE cp.CategoriaPuestoCatalogoId=@CatalogoId AND ao.activo=1
+          AND ao.claveOrganica0='04' AND ao.claveOrganica1='A2' AND ao.claveOrganica2='01' AND ao.claveOrganica3='01'
+          AND ao.porcentaje<>cp.Porcentaje;
+      `);
+    porcentajeSnapshotUpdated = Number(pending.recordset[0].Pendientes);
+    await new sql.Request(transaction)
+      .input('CatalogoId', sql.BigInt, catalog.id)
+      .query(`
+        UPDATE ao SET porcentaje=cp.Porcentaje, updatedAt=SYSUTCDATETIME()
+        FROM afi.AfiliadoOrg ao
+        JOIN afi.CategoriaPuestoOrg cp ON cp.CategoriaPuestoOrgId=ao.CategoriaPuestoOrgId
+        WHERE cp.CategoriaPuestoCatalogoId=@CatalogoId AND ao.activo=1
+          AND ao.claveOrganica0='04' AND ao.claveOrganica1='A2' AND ao.claveOrganica2='01' AND ao.claveOrganica3='01'
+          AND ao.porcentaje<>cp.Porcentaje;
+      `);
+  }
+
   const persisted = await verifyPersisted(transaction, catalog.id, parsed, hashColumns, allRelationshipsResolvable);
   const summary = {
     environment: 'CALIDAD',
@@ -140,10 +168,14 @@ try {
     wouldWrite: {
       schemaMigration: true,
       catalog: catalog.inserted ? 1 : 0,
+      catalogHashesUpdated: catalog.hashesUpdated ? 1 : 0,
       categories: categoryState.inserted,
+      categoryPercentagesUpdated: categoryState.percentageUpdates,
+      afiliadoOrgPercentagesUpdated: porcentajeSnapshotUpdated,
       relationships: allRelationshipsResolvable ? relationshipsUpdated : 0,
       relationshipWritesSkippedAll: !allRelationshipsResolvable,
     },
+    repairPercentage,
     persisted,
     backupReference: execute ? backupReference : null,
   };
@@ -204,14 +236,16 @@ async function parseWorkbook(path: string): Promise<ParsedWorkbook> {
     const ayudasNumber = numericCell(tabulator.getCell(row, 5).value, `TABULADOR!E${row}`);
     const ingresoNumber = cachedNumber(tabulator.getCell(row, 6).value, `TABULADOR!F${row}`);
     const relation = normalizeRelation(textCell(tabulator.getCell(row, 7).value, `TABULADOR!G${row}`));
-    const porcentajeNumber = numericCell(tabulator.getCell(row, 8).value, `TABULADOR!H${row}`);
+    const porcentajeRaw = numericCell(tabulator.getCell(row, 8).value, `TABULADOR!H${row}`);
+    const porcentajeNumber = displayedNumber(tabulator.getCell(row, 8), `TABULADOR!H${row}`);
     const cotizacionNumber = cachedNumber(tabulator.getCell(row, 10).value, `TABULADOR!J${row}`);
     if (!excelEqual(sueldoNumber + compensacionNumber + ayudasNumber, ingresoNumber)) {
       throw new Error(`TOTAL_TABULADOR_NO_CONCILIA:FILA_${row}`);
     }
-    if (!excelEqual(ingresoNumber * porcentajeNumber / 100, cotizacionNumber)) {
+    if (!excelEqual(ingresoNumber * porcentajeRaw / 100, cotizacionNumber)) {
       throw new Error(`COTIZACION_TABULADOR_NO_CONCILIA:FILA_${row}`);
     }
+    if (!Number.isInteger(porcentajeNumber)) throw new Error(`PORCENTAJE_NO_ENTERO:FILA_${row}`);
     if (porcentajeNumber < 0 || porcentajeNumber > 100) throw new Error(`PORCENTAJE_FUERA_DE_RANGO:FILA_${row}`);
     assertFitsDecimal(String(ingresoNumber), 38, 15, `INGRESO:FILA_${row}`);
     assertFitsDecimal(String(porcentajeNumber), 18, 15, `PORCENTAJE:FILA_${row}`);
@@ -273,6 +307,15 @@ function textCell(value: ExcelJS.CellValue, location: string): string {
 function numericCell(value: ExcelJS.CellValue, location: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`NUMERO_CACHEADO_REQUERIDO:${location}`);
   return value;
+}
+
+function displayedNumber(cell: ExcelJS.Cell, location: string): number {
+  const number = numericCell(cell.value, location);
+  const format = String(cell.numFmt ?? 'General');
+  const decimalsMatch = format.match(/^[0#]+(?:\.([0#]+))?$/);
+  if (!decimalsMatch) return number;
+  const decimals = decimalsMatch[1] ? decimalsMatch[1].length : 0;
+  return Number(number.toFixed(decimals));
 }
 
 function cachedNumber(value: ExcelJS.CellValue, location: string): number {
@@ -420,7 +463,7 @@ async function ensureCatalog(
   transaction: sql.Transaction,
   parsedWorkbook: ParsedWorkbook,
   hashColumns: HashColumns,
-): Promise<{ id: number; inserted: boolean }> {
+): Promise<{ id: number; inserted: boolean; hashesUpdated: boolean }> {
   const hashes = `${identifier(hashColumns.file)} ArchivoHash,${identifier(hashColumns.categories)} CategoriasHash,${identifier(hashColumns.assignments)} AsignacionesHash`;
   const request = new sql.Request(transaction)
     .input('Org0', sql.Char(2), ORG.org0).input('Org1', sql.Char(2), ORG.org1)
@@ -444,13 +487,28 @@ async function ensureCatalog(
       ? row.VigenciaInicio.toISOString().slice(0, 10) : String(row.VigenciaInicio).slice(0, 10);
     if (!Boolean(row.Activo) || String(row.LetraVersion).trim() !== VERSION.letra
       || officialDate !== VERSION.vigencia || row.VigenciaFin != null
-      || visibleDate !== parsedWorkbook.sourceVigencia || cutoffDate !== parsedWorkbook.cutoff
-      || String(row.ArchivoHash).trim() !== parsedWorkbook.fileHash
-      || String(row.CategoriasHash).trim() !== parsedWorkbook.categoryHash
-      || String(row.AsignacionesHash).trim() !== parsedWorkbook.assignmentHash) {
+      || visibleDate !== parsedWorkbook.sourceVigencia || cutoffDate !== parsedWorkbook.cutoff) {
       throw new Error('CATALOGO_2026_A_EXISTE_CON_HASH_DIFERENTE');
     }
-    return { id: Number(row.CategoriaPuestoCatalogoId), inserted: false };
+    const hashesMatch = String(row.ArchivoHash).trim() === parsedWorkbook.fileHash
+      && String(row.CategoriasHash).trim() === parsedWorkbook.categoryHash
+      && String(row.AsignacionesHash).trim() === parsedWorkbook.assignmentHash;
+    if (!hashesMatch && !repairPercentage) throw new Error('CATALOGO_2026_A_EXISTE_CON_HASH_DIFERENTE');
+    if (!hashesMatch) {
+      await new sql.Request(transaction)
+        .input('CatalogoId', sql.BigInt, Number(row.CategoriaPuestoCatalogoId))
+        .input('ArchivoHash', sql.Char(64), parsedWorkbook.fileHash)
+        .input('CategoriasHash', sql.Char(64), parsedWorkbook.categoryHash)
+        .input('AsignacionesHash', sql.Char(64), parsedWorkbook.assignmentHash)
+        .query(`
+          UPDATE afi.CategoriaPuestoCatalogo
+          SET ${identifier(hashColumns.file)}=@ArchivoHash,
+              ${identifier(hashColumns.categories)}=@CategoriasHash,
+              ${identifier(hashColumns.assignments)}=@AsignacionesHash
+          WHERE CategoriaPuestoCatalogoId=@CatalogoId;
+        `);
+    }
+    return { id: Number(row.CategoriaPuestoCatalogoId), inserted: false, hashesUpdated: !hashesMatch };
   }
 
   const active = await new sql.Request(transaction)
@@ -479,7 +537,7 @@ async function ensureCatalog(
        VALUES (@Org0,@Org1,@Org2,@Org3,@Anio,@NumeroVersion,@Vigencia,NULL,1,NULL,@ArchivoHash,@CategoriasHash,@AsignacionesHash,
         @FuenteVigencia,@FuenteCorte,@CreatedBy);
     `);
-  return { id: Number(inserted.recordset[0].CategoriaPuestoCatalogoId), inserted: true };
+  return { id: Number(inserted.recordset[0].CategoriaPuestoCatalogoId), inserted: true, hashesUpdated: false };
 }
 
 async function ensureCategories(
@@ -488,6 +546,7 @@ async function ensureCategories(
   categories: Category[],
 ): Promise<{ inserted: number }> {
   let inserted = 0;
+  let percentageUpdates = 0;
   for (const category of categories) {
     const existing = await new sql.Request(transaction)
       .input('CatalogoId', sql.BigInt, catalogId).input('Categoria', sql.NVarChar(200), category.categoria)
@@ -519,7 +578,20 @@ async function ensureCategories(
         `);
       inserted += 1;
     } else {
-      assertCategoryRow(existing.recordset[0], category);
+      const differences = categoryDifferences(existing.recordset[0], category);
+      if (differences.length === 1 && differences[0] === 'porcentaje' && repairPercentage) {
+        await new sql.Request(transaction)
+          .input('CategoriaPuestoOrgId', sql.BigInt, Number(existing.recordset[0].CategoriaPuestoOrgId))
+          .input('Porcentaje', sql.VarChar(80), category.porcentaje)
+          .query(`
+            UPDATE afi.CategoriaPuestoOrg
+            SET Porcentaje=CONVERT(DECIMAL(18,15),@Porcentaje)
+            WHERE CategoriaPuestoOrgId=@CategoriaPuestoOrgId;
+          `);
+        percentageUpdates += 1;
+      } else {
+        assertCategoryRow(existing.recordset[0], category);
+      }
     }
   }
   const all = await new sql.Request(transaction).input('CatalogoId', sql.BigInt, catalogId)
@@ -527,10 +599,10 @@ async function ensureCategories(
   if (Number(all.recordset[0].Total) !== EXPECTED_CATEGORIES || Number(all.recordset[0].Unicas) !== EXPECTED_CATEGORIES) {
     throw new Error('CONTEO_CATEGORIAS_PERSISTIDAS_INVALIDO');
   }
-  return { inserted };
+  return { inserted, percentageUpdates };
 }
 
-function assertCategoryRow(row: Record<string, unknown>, expected: Category): void {
+function categoryDifferences(row: Record<string, unknown>, expected: Category): string[] {
   const date = row.VigenciaInicio instanceof Date ? row.VigenciaInicio.toISOString().slice(0, 10) : String(row.VigenciaInicio).slice(0, 10);
   const actual = {
     nivel: Number(row.Nivel), org0: String(row.Org0).trim(), org1: String(row.Org1).trim(),
@@ -546,7 +618,13 @@ function assertCategoryRow(row: Record<string, unknown>, expected: Category): vo
     baseConfianza: expected.baseConfianza, porcentaje: decimalCanonical(expected.porcentaje), sindicalizado: null,
     dias: expected.diasAguinaldo, diasSindicalizado: expected.diasAguinaldoSindicalizado,
   };
-  if (JSON.stringify(actual) !== JSON.stringify(wanted)) throw new Error(`CATEGORIA_EXISTENTE_DIFIERE:${expected.categoria}`);
+  return Object.keys(wanted).filter((key) => JSON.stringify((actual as Record<string, unknown>)[key])
+    !== JSON.stringify((wanted as Record<string, unknown>)[key]));
+}
+
+function assertCategoryRow(row: Record<string, unknown>, expected: Category): void {
+  const differences = categoryDifferences(row, expected);
+  if (differences.length) throw new Error(`CATEGORIA_EXISTENTE_DIFIERE:${expected.categoria}:${differences.join(',')}`);
 }
 
 function decimalCanonical(value: string): string {
@@ -652,6 +730,9 @@ async function setAuditContext(transaction: sql.Transaction): Promise<void> {
     EXEC sys.sp_set_session_context @key=N'CategoriaPuestoActor',@value=@Actor;
     EXEC sys.sp_set_session_context @key=N'CategoriaPuestoFechaEfectiva',@value=@Vigencia;
   `);
+  if (repairPercentage) {
+    await new sql.Request(transaction).query(`EXEC sys.sp_set_session_context @key=N'CategoriaPuestoAllowUpdate',@value=1;`);
+  }
 }
 
 async function verifyPersisted(

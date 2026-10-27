@@ -35,6 +35,7 @@
     "apply:calidad:18-23": "tsx scripts/migrate-calidad-18-23.ts --execute --confirm-quality=SII-ISSSSPEA --backup-reference=REQUIRED",
     "preview:categoria-puesto:iapemi:calidad": "tsx scripts/migrate-iapemi-categoria-puesto-calidad.ts",
     "apply:categoria-puesto:iapemi:calidad": "tsx scripts/migrate-iapemi-categoria-puesto-calidad.ts --execute --confirm-quality=SII-ISSSSPEA",
+    "repair:categoria-puesto:iapemi:porcentaje:calidad": "tsx scripts/migrate-iapemi-categoria-puesto-calidad.ts --repair-porcentaje --execute --confirm-quality=SII-ISSSSPEA",
     "verify:categoria-puesto:iapemi:calidad": "tsx scripts/verify-iapemi-categoria-puesto-calidad.ts",
     "preview:uniti:catalogo:calidad": "tsx scripts/migrate-uniti-catalogo-calidad.ts",
     "apply:uniti:catalogo:calidad": "tsx scripts/migrate-uniti-catalogo-calidad.ts --execute --confirm-quality=SII-ISSSSPEA",

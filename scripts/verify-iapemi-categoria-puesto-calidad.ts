@@ -61,6 +61,7 @@ try {
       (SELECT COUNT(*) FROM afi.CategoriaPuestoOrg WHERE CategoriaPuestoCatalogoId=@CatalogoId AND
         (Nivel<>3 OR Org0<>'04' OR Org1<>'A2' OR Org2<>'01' OR Org3<>'01' OR VigenciaInicio<>'20260101'
          OR VigenciaFin IS NOT NULL OR BaseConfianza NOT IN ('B','C') OR Porcentaje<0 OR Porcentaje>100
+         OR Porcentaje<>ROUND(Porcentaje,0)
          OR Sindicalizado IS NOT NULL OR DiasAguinaldo<>40 OR (BaseConfianza='B' AND DiasAguinaldoSindicalizado<>40)
          OR (BaseConfianza='C' AND DiasAguinaldoSindicalizado IS NOT NULL))) CategoriasInvalidas;
   `);
