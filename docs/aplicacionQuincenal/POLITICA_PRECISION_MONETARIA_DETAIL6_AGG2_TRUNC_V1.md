@@ -193,20 +193,32 @@ Los filtros y la paginacion pueden presentar subtotales de vista, pero no deben 
 | Nomina | Importes individuales de fuente | Encabezado de layout segun contrato | Fuente D2 inicial |
 | Linea de captura | No aplica como detalle | Importe pagable | A2 contractual |
 
-### 7.1 Correccion De Presentacion PCP En Entidad
+### 7.1 Contrato De Presentacion De Retenciones En Entidad
 
-La presentacion activa de Prestamos a Corto Plazo en `/dependencia/retenciones-cobrar` debe usar
-el agregado oficial `total_pcp_a2` del backend. Esta regla aplica al resumen, modal, PDF y
-encabezado TXT PCP.
+La presentacion activa de `/dependencia/retenciones-cobrar` debe usar los agregados oficiales A2
+del backend. Esta regla aplica al resumen, modal, PDF y encabezados de archivos. Las filas del PDF
+deben conservar los importes exactos D6; no deben reconstruirse desde valores `number`.
+
+| Dominio | Total oficial A2 | Detalle exacto |
+|---|---|---|
+| PCP | `total_pcp_a2` | `capital_d6`, `interes_d6`, `moratorios_d6`, `total_d6` |
+| PMP | `total_pmp_a2` | `capital_d6`, `interes_d6`, `seguro_d6`, `moratorios_d6`, `total_d6` |
+| Hipotecario | `total_hip_a2` o `total_hipotecario_a2` | `capital_pagar_d6`, `interes_pagar_d6`, `seguro_pagar_d6`, `moratorio_pagar_d6`, `cantidad_d6` |
+| Guarderias | `resumen.total_aportaciones_a2` | `titular_monto_d6`, `entidad_monto_d6`, `recibo_total_d6` |
+
+Si una respuesta declara `MXN-DETAIL6-AGG2-TRUNC-v1`, la ausencia del agregado A2 o de un detalle
+D6 requerido es un error de contrato. El fallback basado en campos legacy solo se permite para
+respuestas que no declaren la politica decimal. En ningun caso se debe convertir una cadena D6 a
+`Number` para sumarla o formatearla.
 
 | Campo | Evidencia |
 |---|---|
 | Caso que origina la decision | Usuario `manuel`, organica `04/24` |
-| Dominio | PCP |
+| Dominio | PCP; la misma clase de defecto aplica a PMP, Hipotecarios y Guarderias |
 | Total A2 oficial del backend | `$67,765.99` |
 | Total legacy incorrecto observado en PDF | `$67,765.98` |
 | Total oficial y autorizado | `$67,765.99` |
-| Alcance funcional | Resumen PCP, modal PCP, PDF PCP, encabezado TXT PCP y gran total derivado |
+| Alcance funcional | Resumen, modal, PDF, encabezados de archivos y gran total derivado de todas las retenciones |
 | Alcance organizacional | Todas las organicas; `04/24` es la evidencia de origen, no un filtro |
 | Estado | Correccion activa |
 
@@ -219,14 +231,31 @@ Truncamiento legacy incorrecto = 67765.98
 Agregado decimal oficial = 67765.99
 ```
 
-El frontend no debe recalcular el total PCP desde valores `number` cuando la respuesta declara la
-politica decimal. Debe consumir `total_pcp_a2`; solamente respuestas legacy sin politica pueden
-usar la suma compatible como fallback. PMP, Hipotecarios y Guarderias conservan sus reglas.
+El frontend no debe recalcular ningun total de retenciones desde valores `number` cuando la
+respuesta declara la politica decimal. Debe consumir el agregado A2 correspondiente; solamente
+respuestas legacy sin politica pueden usar la suma compatible como fallback. En Guarderias, el
+total representa `total_aportaciones_a2` y su fallback es la suma de `recibo_total`, nunca la suma
+de `titular_monto`.
 
-La prueba ejecutable `npm run test:retenciones:pcp-total-oficial` protege que resumen, modal, PDF y
-encabezado TXT usen la misma fuente oficial. El campo fijo del encabezado debe representar
-`67765.99` como `0067765.99`. Cualquier cambio posterior requiere actualizar esta evidencia y una
-nueva decision funcional.
+La prueba ejecutable `npm run test:retenciones:totales-oficiales` protege que PCP, PMP,
+Hipotecarios y Guarderias usen la misma fuente oficial en resumen, modal y PDF, y que el detalle
+del PDF use D6. El campo fijo del encabezado PCP debe representar `67765.99` como `0067765.99`.
+Cualquier cambio posterior requiere actualizar esta evidencia y una nueva decision funcional.
+
+#### 7.1.1 Reconciliacion Del TXT Por Persona
+
+El TXT de `/dependencia/retenciones-cobrar` debe agrupar por RFC usando importes D6 exactos. PCP y
+PMP usan `total_d6`, Hipotecarios usa `cantidad_d6` y Guarderias usa `titular_monto_d6`. Cada grupo
+se convierte a A2 una sola vez y la primera fila suma los A2 efectivamente emitidos en las lineas
+de detalle. No se permite `+=` sobre valores `number` para importes monetarios.
+
+La regla se formalizo por la diferencia observada en Produccion para `MEDEL ZAMORA ANGELICA`, RFC
+`MEZA771126TTA`, periodo `2026`, organica `04/24/01/01`. La persona no origina el defecto; sus
+movimientos expusieron el truncamiento de una aproximacion IEEE-754 despues de agrupar.
+
+El agregado oficial A2 se compara con la suma exacta del detalle como diagnostico. Una diferencia
+se registra con `console.warn`, pero no bloquea ni cancela la descarga del TXT. El archivo siempre
+conserva reconciliacion interna entre su primera fila y las lineas emitidas.
 
 ## 8. Formulas Del Primer Rollout
 
