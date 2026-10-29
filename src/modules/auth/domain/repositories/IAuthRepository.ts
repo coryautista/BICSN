@@ -5,6 +5,7 @@ export interface IAuthRepository {
   findUserByUsernameOrEmail(usernameOrEmail: string): Promise<User | undefined>;
   findUserById(userId: string): Promise<User | undefined>;
   createUser(data: CreateUserData): Promise<User>;
+  updatePassword(userId: string, passwordHash: string, passwordAlgo: string): Promise<boolean>;
   
   // Role queries
   getUserRoles(userId: string): Promise<UserRole[]>;

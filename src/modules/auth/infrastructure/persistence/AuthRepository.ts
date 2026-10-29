@@ -122,6 +122,31 @@ export class AuthRepository implements IAuthRepository {
     return this.mapRowToUser(selectResult.recordset[0]);
   }
 
+  async updatePassword(
+    userId: string,
+    passwordHash: string,
+    passwordAlgo: string
+  ): Promise<boolean> {
+    const result = await this.mssqlPool.request()
+      .input('userId', sql.UniqueIdentifier, userId)
+      .input('pwd', sql.NVarChar(255), passwordHash)
+      .input('algo', sql.VarChar(20), passwordAlgo)
+      .query(`
+        UPDATE auth.[user]
+        SET passwordHash = @pwd,
+            passwordAlgo = @algo,
+            passwordUpdatedAt = SYSUTCDATETIME(),
+            accessFailedCount = 0,
+            isLockedOut = 0,
+            lockoutEndAt = NULL
+        WHERE id = @userId;
+
+        SELECT @@ROWCOUNT AS affected;
+      `);
+
+    return Number(result.recordset?.[0]?.affected ?? 0) > 0;
+  }
+
   async getUserRoles(userId: string): Promise<UserRole[]> {
     const result = await this.mssqlPool.request()
       .input('uid', sql.UniqueIdentifier, userId)

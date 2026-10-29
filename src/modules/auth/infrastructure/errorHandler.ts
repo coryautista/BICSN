@@ -26,7 +26,9 @@ import {
   LoginFailedError,
   TokenRefreshFailedError,
   LogoutFailedError,
-  AdminOrganicaNotAllowedError
+  AdminOrganicaNotAllowedError,
+  InvalidCurrentPasswordError,
+  PasswordReuseError
 } from '../domain/errors.js';
 
 const logger = pino({
@@ -65,8 +67,8 @@ export function handleAuthError(error: any, reply: FastifyReply): FastifyReply {
   }
 
   if (error instanceof WeakPasswordError) {
-    logger.warn(logContext, 'Intento de registro con contraseña débil');
-    return reply.code(400).send(fail('WEAK_PASSWORD', error.message));
+    logger.warn(logContext, 'Contraseña débil rechazada');
+    return reply.code(400).send(fail('La contraseña debe tener al menos 8 caracteres.', 'WEAK_PASSWORD'));
   }
 
   if (error instanceof InvalidEmailFormatError) {
@@ -94,7 +96,17 @@ export function handleAuthError(error: any, reply: FastifyReply): FastifyReply {
       userId: error.details?.userId,
       lockoutEnd: error.details?.lockoutEnd
     }, 'Cuenta bloqueada por intentos fallidos');
-    return reply.code(423).send(fail('ACCOUNT_LOCKED', 'Cuenta bloqueada temporalmente'));
+    return reply.code(423).send(fail('Cuenta bloqueada temporalmente', 'ACCOUNT_LOCKED'));
+  }
+
+  if (error instanceof InvalidCurrentPasswordError) {
+    logger.warn(logContext, 'Contraseña actual incorrecta');
+    return reply.code(400).send(fail(error.message, 'INVALID_CURRENT_PASSWORD'));
+  }
+
+  if (error instanceof PasswordReuseError) {
+    logger.warn(logContext, 'Intento de reutilizar la contraseña actual');
+    return reply.code(400).send(fail(error.message, 'PASSWORD_REUSE'));
   }
 
   if (error instanceof AccountDisabledError) {

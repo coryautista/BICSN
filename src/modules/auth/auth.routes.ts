@@ -1,11 +1,13 @@
 import { FastifyInstance } from 'fastify';
 import { ok, fail } from '../../utils/http.js';
-import { RegisterSchema, LoginSchema } from './auth.schemas.js';
+import { RegisterSchema, LoginSchema, ChangePasswordSchema } from './auth.schemas.js';
 import { denylistAccessToken } from './infrastructure/security/AuthTokenService.js';
 import { requireAuth } from './auth.middleware.js';
 import type { RegisterCommand } from './application/commands/RegisterCommand.js';
 import type { LoginCommand } from './application/commands/LoginCommand.js';
 import type { RefreshTokenCommand } from './application/commands/RefreshTokenCommand.js';
+import type { ChangePasswordCommand } from './application/commands/ChangePasswordCommand.js';
+import type { IAuthRepository } from './domain/repositories/IAuthRepository.js';
 import { handleAuthError } from './infrastructure/errorHandler.js';
 function setCookie(reply: any, name: string, value: string, path: string) {
   const host = reply.request.hostname;
@@ -20,6 +22,15 @@ function setCookie(reply: any, name: string, value: string, path: string) {
     domain: (isLocalhost || isDevTunnel) ? undefined : process.env.COOKIE_DOMAIN,
     ...(name === 'access_token' && { maxAge: 15 * 60 * 1000 })
   });
+}
+
+function clearAuthCookies(app: FastifyInstance, reply: any) {
+  const clearOptions: any = { path: '/v1/auth' };
+  if (app.config.cookie.domain && app.config.cookie.domain !== 'localhost') {
+    clearOptions.domain = app.config.cookie.domain;
+  }
+  reply.clearCookie('refresh_token', clearOptions);
+  reply.clearCookie('access_token', { path: '/' });
 }
 
 export default async function authRoutes(app: FastifyInstance) {
@@ -402,13 +413,76 @@ export default async function authRoutes(app: FastifyInstance) {
     if (req.user?.jti && req.user?.exp) {
       await denylistAccessToken(req.user.jti, req.user.sub, req.user.exp);
     }
-    const clearOptions: any = { path: '/v1/auth' };
-    if (app.config.cookie.domain && app.config.cookie.domain !== 'localhost') {
-      clearOptions.domain = app.config.cookie.domain;
-    }
-    reply.clearCookie('refresh_token', clearOptions);
-    reply.clearCookie('access_token', { path: '/' });
+    clearAuthCookies(app, reply);
     return reply.send(ok({}));
+  });
+
+  app.post('/auth/change-password', {
+    preHandler: [requireAuth],
+    schema: {
+      description: 'Cambia la contraseña del usuario autenticado',
+      tags: ['auth'],
+      security: [{ bearerAuth: [] }],
+      body: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['currentPassword', 'newPassword'],
+        properties: {
+          currentPassword: { type: 'string', minLength: 1, maxLength: 128 },
+          newPassword: { type: 'string', minLength: 8, maxLength: 128 }
+        }
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            data: {
+              type: 'object',
+              properties: {
+                changed: { type: 'boolean' },
+                sessionsRevoked: { type: 'boolean' }
+              }
+            }
+          }
+        },
+        400: { type: 'object', additionalProperties: true },
+        401: { type: 'object', additionalProperties: true },
+        423: { type: 'object', additionalProperties: true },
+        500: { type: 'object', additionalProperties: true }
+      }
+    }
+  }, async (req, reply) => {
+    const parsed = ChangePasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send(fail('Datos de contraseña inválidos.', 'VALIDATION_ERROR'));
+    }
+
+    const user = req.user;
+    if (!user) {
+      return reply.code(401).send(fail('Token requerido', 'UNAUTHORIZED'));
+    }
+
+    try {
+      const command = req.diScope.resolve<ChangePasswordCommand>('changePasswordCommand');
+      await command.execute({
+        userId: user.sub,
+        currentPassword: parsed.data.currentPassword,
+        newPassword: parsed.data.newPassword
+      });
+
+      const authRepo = req.diScope.resolve<IAuthRepository>('authRepo');
+      await authRepo.revokeAllRefreshTokensForUser(user.sub);
+
+      if (user.jti && user.exp) {
+        await denylistAccessToken(user.jti, user.sub, user.exp);
+      }
+
+      clearAuthCookies(app, reply);
+      return reply.send(ok({ changed: true, sessionsRevoked: true }));
+    } catch (error) {
+      return handleAuthError(error, reply);
+    }
   });
 
   app.get('/me', {

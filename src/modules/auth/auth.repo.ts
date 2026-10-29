@@ -35,6 +35,14 @@ export async function createUser(
   });
 }
 
+export async function updatePassword(
+  userId: string,
+  passwordHash: string,
+  passwordAlgo: string
+) {
+  return (await getRepository()).updatePassword(userId, passwordHash, passwordAlgo);
+}
+
 export async function getUserRoles(userId: string) {
   return (await getRepository()).getUserRoles(userId);
 }

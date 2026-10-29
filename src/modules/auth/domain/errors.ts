@@ -48,6 +48,23 @@ export class AccountLockedError extends DomainError {
   }
 }
 
+export class InvalidCurrentPasswordError extends DomainError {
+  constructor(details?: any) {
+    super('La contraseña actual no es correcta.', 'INVALID_CURRENT_PASSWORD', 400, details);
+  }
+}
+
+export class PasswordReuseError extends DomainError {
+  constructor(details?: any) {
+    super(
+      'La nueva contraseña debe ser distinta a la actual.',
+      'PASSWORD_REUSE',
+      400,
+      details
+    );
+  }
+}
+
 export class AccountDisabledError extends DomainError {
   constructor(userId: string, details?: any) {
     super('ACCOUNT_DISABLED', 'Cuenta de usuario deshabilitada', { userId, ...details });
