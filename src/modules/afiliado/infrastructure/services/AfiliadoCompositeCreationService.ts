@@ -5,6 +5,15 @@ import type { Afiliado } from '../../domain/entities/Afiliado.js';
 import { getQuincenaAplicacion } from './AfiliadoQuincenaService.js';
 import { syncMovimientoNominaDiasLaborados, validarMovimientoUnicoEnPeriodo } from './MovimientoNominaDiasLaboradosService.js';
 
+const MOTIVOS_MOVIMIENTO: Record<number, string> = {
+  1: 'ALTA_AFILIADO',
+  2: 'BAJA_PERMANENTE',
+  3: 'BAJA_SUSPENSION',
+  4: 'BAJA_TERMINA_SUSPENSION',
+  5: 'CAMBIO_SUELDO',
+  6: 'BAJA_TERMINA_SUSPENSION_Y_BAJA'
+};
+
 export async function createAfiliadoAfiliadoOrgMovimiento(data: {
   afiliado: Omit<Afiliado, 'id' | 'createdAt' | 'updatedAt'>;
   afiliadoOrg: Omit<AfiliadoOrg, 'id' | 'afiliadoId' | 'createdAt' | 'updatedAt'> & { categoriaPuestoOrgId?: number | null };
@@ -152,7 +161,12 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
       .input('dQuinquenios', sql.VarChar(200), data.afiliadoOrg.dQuinquenios)
       .input('aplicar', sql.Bit, data.afiliadoOrg.aplicar)
       .input('bc', sql.VarChar(30), data.afiliadoOrg.bc)
-      .input('porcentaje', sql.Decimal(9, 4), data.afiliadoOrg.porcentaje);
+      .input('porcentaje', sql.Decimal(9, 4), data.afiliadoOrg.porcentaje)
+      .input('categoriaPuestoOrgId', sql.BigInt, data.afiliadoOrg.categoriaPuestoOrgId ?? null)
+      .input('ctxFechaEfectiva', sql.Date, data.movimiento.fechaMovimiento ? new Date(data.movimiento.fechaMovimiento) : new Date())
+      .input('ctxMotivo', sql.NVarChar(500), MOTIVOS_MOVIMIENTO[data.movimiento.tipoMovimientoId] ?? `MOVIMIENTO_${data.movimiento.tipoMovimientoId}`)
+      .input('ctxActor', sql.NVarChar(100), data.movimiento.creadoPorUid
+        ?? (data.movimiento.creadoPor != null ? String(data.movimiento.creadoPor) : null));
 
     if (hasNumQuinquenios) {
       afiliadoOrgRequest = afiliadoOrgRequest.input('numQuinquenios', sql.Int, data.afiliadoOrg.numQuinquenios ?? 1);
@@ -162,21 +176,37 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
     const numQuinVals = hasNumQuinquenios ? ', @numQuinquenios' : '';
 
     const afiliadoOrgResult = await afiliadoOrgRequest.query(`
+      DECLARE @insertedAfiliadoOrg TABLE (id BIGINT);
+
+      EXEC sys.sp_set_session_context @key = N'CategoriaPuestoFechaEfectiva', @value = @ctxFechaEfectiva;
+      EXEC sys.sp_set_session_context @key = N'CategoriaPuestoMotivo', @value = @ctxMotivo;
+      EXEC sys.sp_set_session_context @key = N'CategoriaPuestoActor', @value = @ctxActor;
+
       INSERT INTO afi.AfiliadoOrg (
         afiliadoId, nivel0Id, nivel1Id, nivel2Id, nivel3Id,
         claveOrganica0, claveOrganica1, claveOrganica2, claveOrganica3,
         interno, sueldo, otrasPrestaciones, quinquenios, activo,
         fechaMovAlt, orgs1, orgs2, orgs3, orgs4, dSueldo,
-        dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje${numQuinCols}
+        dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje,
+        CategoriaPuestoOrgId${numQuinCols}
       )
-      OUTPUT INSERTED.*
+      OUTPUT INSERTED.id INTO @insertedAfiliadoOrg (id)
       VALUES (
         @afiliadoId, @nivel0Id, @nivel1Id, @nivel2Id, @nivel3Id,
         @claveOrganica0, @claveOrganica1, @claveOrganica2, @claveOrganica3,
         @interno, @sueldo, @otrasPrestaciones, @quinquenios, @activo,
         @fechaMovAlt, @orgs1, @orgs2, @orgs3, @orgs4, @dSueldo,
-        @dOtrasPrestaciones, @dQuinquenios, @aplicar, @bc, @porcentaje${numQuinVals}
-      )
+        @dOtrasPrestaciones, @dQuinquenios, @aplicar, @bc, @porcentaje,
+        @categoriaPuestoOrgId${numQuinVals}
+      );
+
+      EXEC sys.sp_set_session_context @key = N'CategoriaPuestoFechaEfectiva', @value = NULL;
+      EXEC sys.sp_set_session_context @key = N'CategoriaPuestoMotivo', @value = NULL;
+      EXEC sys.sp_set_session_context @key = N'CategoriaPuestoActor', @value = NULL;
+
+      SELECT ao.*
+      FROM afi.AfiliadoOrg ao
+      INNER JOIN @insertedAfiliadoOrg inserted ON inserted.id = ao.id;
     `);
 
     const afiliadoOrgRow = afiliadoOrgResult.recordset[0];
@@ -257,6 +287,7 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
         activo: afiliadoOrgRow.activo === 1 || afiliadoOrgRow.activo === true,
         fechaMovAlt: afiliadoOrgRow.fechaMovAlt?.toISOString().split('T')[0] || null,
         aplicar: afiliadoOrgRow.aplicar === 1 || afiliadoOrgRow.aplicar === true ? true : afiliadoOrgRow.aplicar === 0 || afiliadoOrgRow.aplicar === false ? false : null,
+        categoriaPuestoOrgId: afiliadoOrgRow.CategoriaPuestoOrgId ?? null,
         createdAt: afiliadoOrgRow.createdAt?.toISOString() || new Date().toISOString(),
         updatedAt: afiliadoOrgRow.updatedAt?.toISOString() || new Date().toISOString()
       },

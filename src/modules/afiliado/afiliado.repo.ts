@@ -2002,6 +2002,8 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
     const numQuinVals = hasNumQuinquenios ? ', @numQuinquenios' : '';
 
     const afiliadoOrgResult = await afiliadoOrgRequest.query(`
+      DECLARE @insertedAfiliadoOrg TABLE (id BIGINT);
+
       INSERT INTO afi.AfiliadoOrg (
         afiliadoId, nivel0Id, nivel1Id, nivel2Id, nivel3Id,
         claveOrganica0, claveOrganica1, claveOrganica2, claveOrganica3,
@@ -2009,14 +2011,18 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
         fechaMovAlt, orgs1, orgs2, orgs3, orgs4, dSueldo,
         dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje${numQuinCols}
       )
-      OUTPUT INSERTED.*
+      OUTPUT INSERTED.id INTO @insertedAfiliadoOrg (id)
       VALUES (
         @afiliadoId, @nivel0Id, @nivel1Id, @nivel2Id, @nivel3Id,
         @claveOrganica0, @claveOrganica1, @claveOrganica2, @claveOrganica3,
         @interno, @sueldo, @otrasPrestaciones, @quinquenios, @activo,
         @fechaMovAlt, @orgs1, @orgs2, @orgs3, @orgs4, @dSueldo,
         @dOtrasPrestaciones, @dQuinquenios, @aplicar, @bc, @porcentaje${numQuinVals}
-      )
+      );
+
+      SELECT ao.*
+      FROM afi.AfiliadoOrg ao
+      INNER JOIN @insertedAfiliadoOrg inserted ON inserted.id = ao.id;
     `);
 
     const afiliadoOrgRow = afiliadoOrgResult.recordset[0];

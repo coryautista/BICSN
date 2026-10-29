@@ -5,6 +5,7 @@ import { ok, fail } from '../../utils/http.js';
 import { GetAllAfiliadoOrgQuery } from './application/queries/GetAllAfiliadoOrgQuery.js';
 import { GetAfiliadoOrgByIdQuery } from './application/queries/GetAfiliadoOrgByIdQuery.js';
 import { GetAfiliadoOrgByAfiliadoIdQuery } from './application/queries/GetAfiliadoOrgByAfiliadoIdQuery.js';
+import { GetAfiliadoOrgActualPorInternoQuery } from './application/queries/GetAfiliadoOrgActualPorInternoQuery.js';
 import { CreateAfiliadoOrgCommand } from './application/commands/CreateAfiliadoOrgCommand.js';
 import { UpdateAfiliadoOrgCommand } from './application/commands/UpdateAfiliadoOrgCommand.js';
 import { DeleteAfiliadoOrgCommand } from './application/commands/DeleteAfiliadoOrgCommand.js';
@@ -16,6 +17,7 @@ export default async function afiliadoOrgRoutes(app: FastifyInstance) {
   const getAllAfiliadoOrgQuery = app.diContainer.resolve<GetAllAfiliadoOrgQuery>('getAllAfiliadoOrgQuery');
   const getAfiliadoOrgByIdQuery = app.diContainer.resolve<GetAfiliadoOrgByIdQuery>('getAfiliadoOrgByIdQuery');
   const getAfiliadoOrgByAfiliadoIdQuery = app.diContainer.resolve<GetAfiliadoOrgByAfiliadoIdQuery>('getAfiliadoOrgByAfiliadoIdQuery');
+  const getAfiliadoOrgActualPorInternoQuery = app.diContainer.resolve<GetAfiliadoOrgActualPorInternoQuery>('getAfiliadoOrgActualPorInternoQuery');
   const createAfiliadoOrgCommand = app.diContainer.resolve<CreateAfiliadoOrgCommand>('createAfiliadoOrgCommand');
   const updateAfiliadoOrgCommand = app.diContainer.resolve<UpdateAfiliadoOrgCommand>('updateAfiliadoOrgCommand');
   const deleteAfiliadoOrgCommand = app.diContainer.resolve<DeleteAfiliadoOrgCommand>('deleteAfiliadoOrgCommand');
@@ -63,6 +65,7 @@ export default async function afiliadoOrgRoutes(app: FastifyInstance) {
                   aplicar: { type: 'boolean', nullable: true },
                   bc: { type: 'string', nullable: true },
                   porcentaje: { type: 'number', nullable: true },
+                  categoriaPuestoOrgId: { type: 'number', nullable: true },
                   numQuinquenios: { type: 'number', nullable: true },
                   createdAt: { type: 'string' },
                   updatedAt: { type: 'string' }
@@ -90,6 +93,74 @@ export default async function afiliadoOrgRoutes(app: FastifyInstance) {
     try {
       const records = await getAllAfiliadoOrgQuery.execute();
       return reply.send(ok(records));
+    } catch (error: any) {
+      return handleAfiliadoOrgError(error, reply);
+    }
+  });
+
+  // GET /afiliadoOrg/actual - Relacion vigente por interno y organica
+  app.get('/afiliadoOrg/actual', {
+    preHandler: [requireAuth],
+    schema: {
+      description: 'Get current AfiliadoOrg relation by interno and organica',
+      tags: ['afiliadoOrg'],
+      security: [{ bearerAuth: [] }],
+      querystring: {
+        type: 'object',
+        required: ['interno', 'org0', 'org1'],
+        properties: {
+          interno: { type: 'number' },
+          org0: { type: 'string', maxLength: 30 },
+          org1: { type: 'string', maxLength: 30 }
+        }
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            data: {
+              type: 'object',
+              nullable: true,
+              properties: {
+                id: { type: 'number' },
+                afiliadoId: { type: 'number' },
+                claveOrganica0: { type: 'string', nullable: true },
+                claveOrganica1: { type: 'string', nullable: true },
+                claveOrganica2: { type: 'string', nullable: true },
+                claveOrganica3: { type: 'string', nullable: true },
+                interno: { type: 'number', nullable: true },
+                sueldo: { type: 'number', nullable: true },
+                otrasPrestaciones: { type: 'number', nullable: true },
+                quinquenios: { type: 'number', nullable: true },
+                activo: { type: 'boolean' },
+                bc: { type: 'string', nullable: true },
+                porcentaje: { type: 'number', nullable: true },
+                categoriaPuestoOrgId: { type: 'number', nullable: true }
+              }
+            }
+          }
+        },
+        400: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            error: {
+              type: 'object',
+              properties: {
+                code: { type: 'string' },
+                message: { type: 'string' }
+              }
+            }
+          }
+        }
+      }
+    }
+  }, async (req, reply) => {
+    try {
+      const { interno, org0, org1 } = req.query as { interno: number; org0: string; org1: string };
+      const record = await getAfiliadoOrgActualPorInternoQuery.execute(Number(interno), org0, org1);
+      return reply.send(ok(record));
     } catch (error: any) {
       return handleAfiliadoOrgError(error, reply);
     }
@@ -143,6 +214,7 @@ export default async function afiliadoOrgRoutes(app: FastifyInstance) {
                 aplicar: { type: 'boolean', nullable: true },
                 bc: { type: 'string', nullable: true },
                 porcentaje: { type: 'number', nullable: true },
+                  categoriaPuestoOrgId: { type: 'number', nullable: true },
                 numQuinquenios: { type: 'number', nullable: true },
                 createdAt: { type: 'string' },
                 updatedAt: { type: 'string' }
@@ -238,6 +310,7 @@ export default async function afiliadoOrgRoutes(app: FastifyInstance) {
                   aplicar: { type: 'boolean', nullable: true },
                   bc: { type: 'string', nullable: true },
                   porcentaje: { type: 'number', nullable: true },
+                  categoriaPuestoOrgId: { type: 'number', nullable: true },
                   numQuinquenios: { type: 'number', nullable: true },
                   createdAt: { type: 'string' },
                   updatedAt: { type: 'string' }

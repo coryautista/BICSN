@@ -27,7 +27,7 @@ export class AfiliadoOrgRepository implements IAfiliadoOrgRepository {
         claveOrganica0, claveOrganica1, claveOrganica2, claveOrganica3,
         interno, sueldo, otrasPrestaciones, quinquenios, activo,
         fechaMovAlt, orgs1, orgs2, orgs3, orgs4, dSueldo,
-        dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje
+        dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje, CategoriaPuestoOrgId
         ${hasNumQuinquenios ? ', numQuinquenios' : ''}
         , createdAt, updatedAt
       FROM afi.AfiliadoOrg
@@ -60,6 +60,7 @@ export class AfiliadoOrgRepository implements IAfiliadoOrgRepository {
       aplicar: row.aplicar === 1 || row.aplicar === true ? true : row.aplicar === 0 || row.aplicar === false ? false : null,
       bc: row.bc,
       porcentaje: row.porcentaje,
+      categoriaPuestoOrgId: row.CategoriaPuestoOrgId ?? null,
       numQuinquenios: hasNumQuinquenios ? row.numQuinquenios : null,
       createdAt: row.createdAt?.toISOString() || new Date().toISOString(),
       updatedAt: row.updatedAt?.toISOString() || new Date().toISOString()
@@ -76,7 +77,7 @@ export class AfiliadoOrgRepository implements IAfiliadoOrgRepository {
           claveOrganica0, claveOrganica1, claveOrganica2, claveOrganica3,
           interno, sueldo, otrasPrestaciones, quinquenios, activo,
           fechaMovAlt, orgs1, orgs2, orgs3, orgs4, dSueldo,
-          dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje
+          dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje, CategoriaPuestoOrgId
           ${hasNumQuinquenios ? ', numQuinquenios' : ''}
           , createdAt, updatedAt
         FROM afi.AfiliadoOrg
@@ -111,6 +112,7 @@ export class AfiliadoOrgRepository implements IAfiliadoOrgRepository {
       aplicar: row.aplicar === 1 || row.aplicar === true ? true : row.aplicar === 0 || row.aplicar === false ? false : null,
       bc: row.bc,
       porcentaje: row.porcentaje,
+      categoriaPuestoOrgId: row.CategoriaPuestoOrgId ?? null,
       numQuinquenios: hasNumQuinquenios ? row.numQuinquenios : null,
       createdAt: row.createdAt?.toISOString() || new Date().toISOString(),
       updatedAt: row.updatedAt?.toISOString() || new Date().toISOString()
@@ -126,7 +128,7 @@ export class AfiliadoOrgRepository implements IAfiliadoOrgRepository {
           claveOrganica0, claveOrganica1, claveOrganica2, claveOrganica3,
           interno, sueldo, otrasPrestaciones, quinquenios, activo,
           fechaMovAlt, orgs1, orgs2, orgs3, orgs4, dSueldo,
-          dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje,
+          dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje, CategoriaPuestoOrgId,
           createdAt, updatedAt
         FROM afi.AfiliadoOrg
         WHERE afiliadoId = @afiliadoId
@@ -159,9 +161,68 @@ export class AfiliadoOrgRepository implements IAfiliadoOrgRepository {
       aplicar: row.aplicar === 1 || row.aplicar === true ? true : row.aplicar === 0 || row.aplicar === false ? false : null,
       bc: row.bc,
       porcentaje: row.porcentaje,
+      categoriaPuestoOrgId: row.CategoriaPuestoOrgId ?? null,
       createdAt: row.createdAt?.toISOString() || new Date().toISOString(),
       updatedAt: row.updatedAt?.toISOString() || new Date().toISOString()
     }));
+  }
+
+  async findActivoByInterno(interno: number, org0: string, org1: string): Promise<AfiliadoOrg | undefined> {
+    const hasNumQuinquenios = await hasNumQuinqueniosColumn();
+    const r = await this.mssqlPool.request()
+      .input('interno', sql.Int, interno)
+      .input('org0', sql.VarChar(30), org0)
+      .input('org1', sql.VarChar(30), org1)
+      .query(`
+        SELECT TOP 1
+          id, afiliadoId, nivel0Id, nivel1Id, nivel2Id, nivel3Id,
+          claveOrganica0, claveOrganica1, claveOrganica2, claveOrganica3,
+          interno, sueldo, otrasPrestaciones, quinquenios, activo,
+          fechaMovAlt, orgs1, orgs2, orgs3, orgs4, dSueldo,
+          dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje, CategoriaPuestoOrgId
+          ${hasNumQuinquenios ? ', numQuinquenios' : ''}
+          , createdAt, updatedAt
+        FROM afi.AfiliadoOrg
+        WHERE interno = @interno
+          AND claveOrganica0 = @org0
+          AND claveOrganica1 = @org1
+          AND activo = 1
+        ORDER BY id DESC
+      `);
+    const row = r.recordset[0];
+    if (!row) return undefined;
+    return {
+      id: row.id,
+      afiliadoId: row.afiliadoId,
+      nivel0Id: row.nivel0Id,
+      nivel1Id: row.nivel1Id,
+      nivel2Id: row.nivel2Id,
+      nivel3Id: row.nivel3Id,
+      claveOrganica0: row.claveOrganica0,
+      claveOrganica1: row.claveOrganica1,
+      claveOrganica2: row.claveOrganica2,
+      claveOrganica3: row.claveOrganica3,
+      interno: row.interno,
+      sueldo: row.sueldo,
+      otrasPrestaciones: row.otrasPrestaciones,
+      quinquenios: row.quinquenios,
+      activo: row.activo === 1 || row.activo === true,
+      fechaMovAlt: row.fechaMovAlt?.toISOString().split('T')[0] || null,
+      orgs1: row.orgs1,
+      orgs2: row.orgs2,
+      orgs3: row.orgs3,
+      orgs4: row.orgs4,
+      dSueldo: row.dSueldo,
+      dOtrasPrestaciones: row.dOtrasPrestaciones,
+      dQuinquenios: row.dQuinquenios,
+      aplicar: row.aplicar === 1 || row.aplicar === true ? true : row.aplicar === 0 || row.aplicar === false ? false : null,
+      bc: row.bc,
+      porcentaje: row.porcentaje,
+      categoriaPuestoOrgId: row.CategoriaPuestoOrgId ?? null,
+      numQuinquenios: hasNumQuinquenios ? row.numQuinquenios : null,
+      createdAt: row.createdAt?.toISOString() || new Date().toISOString(),
+      updatedAt: row.updatedAt?.toISOString() || new Date().toISOString()
+    };
   }
 
   async create(data: CreateAfiliadoOrgData): Promise<AfiliadoOrg> {
@@ -192,30 +253,37 @@ export class AfiliadoOrgRepository implements IAfiliadoOrgRepository {
       .input('dQuinquenios', sql.VarChar(200), data.dQuinquenios)
       .input('aplicar', sql.Bit, data.aplicar)
       .input('bc', sql.VarChar(30), data.bc)
-      .input('porcentaje', sql.Decimal(9, 4), data.porcentaje);
+      .input('porcentaje', sql.Decimal(9, 4), data.porcentaje)
+      .input('categoriaPuestoOrgId', sql.BigInt, data.categoriaPuestoOrgId ?? null);
 
     if (hasNumQuinquenios) {
       request.input('numQuinquenios', sql.Int, data.numQuinquenios ?? 1);
     }
 
     const r = await request.query(`
+        DECLARE @insertedAfiliadoOrg TABLE (id BIGINT);
+
         INSERT INTO afi.AfiliadoOrg (
           afiliadoId, nivel0Id, nivel1Id, nivel2Id, nivel3Id,
           claveOrganica0, claveOrganica1, claveOrganica2, claveOrganica3,
           interno, sueldo, otrasPrestaciones, quinquenios, activo,
           fechaMovAlt, orgs1, orgs2, orgs3, orgs4, dSueldo,
-          dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje
+          dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje, CategoriaPuestoOrgId
           ${hasNumQuinquenios ? ', numQuinquenios' : ''}
         )
-        OUTPUT INSERTED.*
+        OUTPUT INSERTED.id INTO @insertedAfiliadoOrg (id)
         VALUES (
           @afiliadoId, @nivel0Id, @nivel1Id, @nivel2Id, @nivel3Id,
           @claveOrganica0, @claveOrganica1, @claveOrganica2, @claveOrganica3,
           @interno, @sueldo, @otrasPrestaciones, @quinquenios, @activo,
           @fechaMovAlt, @orgs1, @orgs2, @orgs3, @orgs4, @dSueldo,
-          @dOtrasPrestaciones, @dQuinquenios, @aplicar, @bc, @porcentaje
+          @dOtrasPrestaciones, @dQuinquenios, @aplicar, @bc, @porcentaje, @categoriaPuestoOrgId
           ${hasNumQuinquenios ? ', @numQuinquenios' : ''}
-        )
+        );
+
+        SELECT ao.*
+        FROM afi.AfiliadoOrg ao
+        INNER JOIN @insertedAfiliadoOrg inserted ON inserted.id = ao.id;
       `);
     const row = r.recordset[0];
     return {
@@ -245,6 +313,7 @@ export class AfiliadoOrgRepository implements IAfiliadoOrgRepository {
       aplicar: row.aplicar === 1 || row.aplicar === true ? true : row.aplicar === 0 || row.aplicar === false ? false : null,
       bc: row.bc,
       porcentaje: row.porcentaje,
+      categoriaPuestoOrgId: row.CategoriaPuestoOrgId ?? null,
       numQuinquenios: hasNumQuinquenios ? row.numQuinquenios : null,
       createdAt: row.createdAt?.toISOString() || new Date().toISOString(),
       updatedAt: row.updatedAt?.toISOString() || new Date().toISOString()
@@ -356,6 +425,10 @@ export class AfiliadoOrgRepository implements IAfiliadoOrgRepository {
       updates.push('porcentaje = @porcentaje');
       request.input('porcentaje', sql.Decimal(9, 4), data.porcentaje);
     }
+    if (data.categoriaPuestoOrgId !== undefined) {
+      updates.push('CategoriaPuestoOrgId = @categoriaPuestoOrgId');
+      request.input('categoriaPuestoOrgId', sql.BigInt, data.categoriaPuestoOrgId);
+    }
     if (hasNumQuinquenios && data.numQuinquenios !== undefined) {
       updates.push('numQuinquenios = @numQuinquenios');
       request.input('numQuinquenios', sql.Int, data.numQuinquenios);
@@ -366,8 +439,9 @@ export class AfiliadoOrgRepository implements IAfiliadoOrgRepository {
     const r = await request.query(`
       UPDATE afi.AfiliadoOrg
       SET ${updates.join(', ')}
-      OUTPUT INSERTED.*
-      WHERE id = @id
+      WHERE id = @id;
+
+      SELECT * FROM afi.AfiliadoOrg WHERE id = @id;
     `);
     
     const row = r.recordset[0];
@@ -400,6 +474,7 @@ export class AfiliadoOrgRepository implements IAfiliadoOrgRepository {
       aplicar: row.aplicar === 1 || row.aplicar === true ? true : row.aplicar === 0 || row.aplicar === false ? false : null,
       bc: row.bc,
       porcentaje: row.porcentaje,
+      categoriaPuestoOrgId: row.CategoriaPuestoOrgId ?? null,
       numQuinquenios: hasNumQuinquenios ? row.numQuinquenios : null,
       createdAt: row.createdAt?.toISOString() || new Date().toISOString(),
       updatedAt: row.updatedAt?.toISOString() || new Date().toISOString()

@@ -210,7 +210,12 @@ export class CreateCompleteAfiliadoCommand {
         .input('dQuinquenios', sql.VarChar(200), data.afiliadoOrg.dQuinquenios)
         .input('aplicar', sql.Bit, data.afiliadoOrg.aplicar)
         .input('bc', sql.VarChar(30), data.afiliadoOrg.bc)
-        .input('porcentaje', sql.Decimal(9, 4), data.afiliadoOrg.porcentaje);
+        .input('porcentaje', sql.Decimal(9, 4), data.afiliadoOrg.porcentaje)
+        .input('categoriaPuestoOrgId', sql.BigInt, data.afiliadoOrg.categoriaPuestoOrgId ?? null)
+        .input('ctxFechaEfectiva', sql.Date, data.movimiento.fechaMovimiento ? new Date(data.movimiento.fechaMovimiento) : new Date())
+        .input('ctxMotivo', sql.NVarChar(500), 'ALTA_AFILIADO')
+        .input('ctxActor', sql.NVarChar(100), data.movimiento.creadoPorUid
+          ?? (data.movimiento.creadoPor != null ? String(data.movimiento.creadoPor) : null));
 
       // Agregar numQuinquenios solo si la columna existe
       if (hasNumQuinquenios) {
@@ -218,23 +223,37 @@ export class CreateCompleteAfiliadoCommand {
       }
 
       const afiliadoOrgResult = await afiliadoOrgRequest.query(`
+        DECLARE @insertedAfiliadoOrg TABLE (id BIGINT);
+
+        EXEC sys.sp_set_session_context @key = N'CategoriaPuestoFechaEfectiva', @value = @ctxFechaEfectiva;
+        EXEC sys.sp_set_session_context @key = N'CategoriaPuestoMotivo', @value = @ctxMotivo;
+        EXEC sys.sp_set_session_context @key = N'CategoriaPuestoActor', @value = @ctxActor;
+
         INSERT INTO afi.AfiliadoOrg (
           afiliadoId, nivel0Id, nivel1Id, nivel2Id, nivel3Id,
           claveOrganica0, claveOrganica1, claveOrganica2, claveOrganica3,
           interno, sueldo, otrasPrestaciones, quinquenios, activo,
           fechaMovAlt, orgs1, orgs2, orgs3, orgs4, dSueldo,
-          dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje
-          ${hasNumQuinquenios ? ', numQuinquenios' : ''}
+          dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje,
+          CategoriaPuestoOrgId ${hasNumQuinquenios ? ', numQuinquenios' : ''}
         )
-        OUTPUT INSERTED.*
+        OUTPUT INSERTED.id INTO @insertedAfiliadoOrg (id)
         VALUES (
           @afiliadoId, @nivel0Id, @nivel1Id, @nivel2Id, @nivel3Id,
           @claveOrganica0, @claveOrganica1, @claveOrganica2, @claveOrganica3,
           @interno, @sueldo, @otrasPrestaciones, @quinquenios, @activo,
           @fechaMovAlt, @orgs1, @orgs2, @orgs3, @orgs4, @dSueldo,
-          @dOtrasPrestaciones, @dQuinquenios, @aplicar, @bc, @porcentaje
-          ${hasNumQuinquenios ? ', @numQuinquenios' : ''}
-        )
+          @dOtrasPrestaciones, @dQuinquenios, @aplicar, @bc, @porcentaje,
+          @categoriaPuestoOrgId ${hasNumQuinquenios ? ', @numQuinquenios' : ''}
+        );
+
+        EXEC sys.sp_set_session_context @key = N'CategoriaPuestoFechaEfectiva', @value = NULL;
+        EXEC sys.sp_set_session_context @key = N'CategoriaPuestoMotivo', @value = NULL;
+        EXEC sys.sp_set_session_context @key = N'CategoriaPuestoActor', @value = NULL;
+
+        SELECT ao.*
+        FROM afi.AfiliadoOrg ao
+        INNER JOIN @insertedAfiliadoOrg inserted ON inserted.id = ao.id;
       `);
 
       const afiliadoOrgRow = afiliadoOrgResult.recordset[0];
@@ -385,6 +404,7 @@ export class CreateCompleteAfiliadoCommand {
           aplicar: afiliadoOrgRow.aplicar === 1 || afiliadoOrgRow.aplicar === true ? true : afiliadoOrgRow.aplicar === 0 || afiliadoOrgRow.aplicar === false ? false : null,
           bc: afiliadoOrgRow.bc,
           porcentaje: afiliadoOrgRow.porcentaje,
+          categoriaPuestoOrgId: afiliadoOrgRow.CategoriaPuestoOrgId ?? null,
           createdAt: afiliadoOrgRow.createdAt?.toISOString() || new Date().toISOString(),
           updatedAt: afiliadoOrgRow.updatedAt?.toISOString() || new Date().toISOString()
         },

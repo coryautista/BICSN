@@ -9,6 +9,7 @@ import { RegisterCommand } from '../modules/auth/application/commands/RegisterCo
 import { RefreshTokenCommand } from '../modules/auth/application/commands/RefreshTokenCommand.js';
 import { LogoutAllCommand } from '../modules/auth/application/commands/LogoutAllCommand.js';
 import { DenylistJwtCommand } from '../modules/auth/application/commands/DenylistJwtCommand.js';
+import { ChangePasswordCommand } from '../modules/auth/application/commands/ChangePasswordCommand.js';
 import { GetUserByIdQuery } from '../modules/auth/application/queries/GetUserByIdQuery.js';
 import { IsJtiDenylistedQuery } from '../modules/auth/application/queries/IsJtiDenylistedQuery.js';
 import { GetUserRolesQuery } from '../modules/auth/application/queries/GetUserRolesQuery.js';
@@ -76,6 +77,7 @@ import { AfiliadoOrgRepository } from '../modules/afiliadoOrg/infrastructure/per
 import { GetAllAfiliadoOrgQuery } from '../modules/afiliadoOrg/application/queries/GetAllAfiliadoOrgQuery.js';
 import { GetAfiliadoOrgByIdQuery } from '../modules/afiliadoOrg/application/queries/GetAfiliadoOrgByIdQuery.js';
 import { GetAfiliadoOrgByAfiliadoIdQuery } from '../modules/afiliadoOrg/application/queries/GetAfiliadoOrgByAfiliadoIdQuery.js';
+import { GetAfiliadoOrgActualPorInternoQuery } from '../modules/afiliadoOrg/application/queries/GetAfiliadoOrgActualPorInternoQuery.js';
 import { CreateAfiliadoOrgCommand } from '../modules/afiliadoOrg/application/commands/CreateAfiliadoOrgCommand.js';
 import { UpdateAfiliadoOrgCommand } from '../modules/afiliadoOrg/application/commands/UpdateAfiliadoOrgCommand.js';
 import { DeleteAfiliadoOrgCommand } from '../modules/afiliadoOrg/application/commands/DeleteAfiliadoOrgCommand.js';
@@ -516,6 +518,10 @@ import {
 import { ObtenerReporteRevisionQuery } from '../modules/reportes/revision/application/queries/ObtenerReporteRevisionQuery.js';
 import { GuardarAjusteRevisionCommand } from '../modules/reportes/revision/application/commands/GuardarAjusteRevisionCommand.js';
 
+// Póliza Aportación-Retención QNA Module (Submódulo de Reportes)
+import { PolizaAportacionRetencionQnaRepository } from '../modules/reportes/polizaAportacionRetencionQna/infrastructure/persistence/PolizaAportacionRetencionQnaRepository.js';
+import { GetPolizaAportacionRetencionQnaQuery } from '../modules/reportes/polizaAportacionRetencionQna/application/queries/GetPolizaAportacionRetencionQnaQuery.js';
+
 // Ajustes Operativos Module
 import { AjustesOperativosRepository } from '../modules/ajustesOperativos/infrastructure/persistence/AjustesOperativosRepository.js';
 import { BuscarBajasAjusteQuery } from '../modules/ajustesOperativos/application/queries/BuscarBajasAjusteQuery.js';
@@ -562,6 +568,7 @@ container.register({
   refreshTokenCommand: asClass(RefreshTokenCommand).scoped(),
   logoutAllCommand: asClass(LogoutAllCommand).scoped(),
   denylistJwtCommand: asClass(DenylistJwtCommand).scoped(),
+  changePasswordCommand: asClass(ChangePasswordCommand).scoped(),
   
   // Queries (Scoped)
   getUserByIdQuery: asClass(GetUserByIdQuery).scoped(),
@@ -678,6 +685,7 @@ container.register({
   getAllAfiliadoOrgQuery: asClass(GetAllAfiliadoOrgQuery).scoped(),
   getAfiliadoOrgByIdQuery: asClass(GetAfiliadoOrgByIdQuery).scoped(),
   getAfiliadoOrgByAfiliadoIdQuery: asClass(GetAfiliadoOrgByAfiliadoIdQuery).scoped(),
+  getAfiliadoOrgActualPorInternoQuery: asClass(GetAfiliadoOrgActualPorInternoQuery).scoped(),
   
   // Commands (Scoped)
   createAfiliadoOrgCommand: asClass(CreateAfiliadoOrgCommand).scoped(),
@@ -1397,7 +1405,13 @@ container.register({
   getCatalogoMotivoBajaByIdQuery: asClass(GetCatalogoMotivoBajaByIdQuery).scoped(),
   createCatalogoMotivoBajaCommand: asClass(CreateCatalogoMotivoBajaCommand).scoped(),
   updateCatalogoMotivoBajaCommand: asClass(UpdateCatalogoMotivoBajaCommand).scoped(),
-  deleteCatalogoMotivoBajaCommand: asClass(DeleteCatalogoMotivoBajaCommand).scoped()
+  deleteCatalogoMotivoBajaCommand: asClass(DeleteCatalogoMotivoBajaCommand).scoped(),
+
+  // ============================================================================
+  // PÓLIZA APORTACIÓN-RETENCIÓN QNA MODULE (Submódulo de Reportes)
+  // ============================================================================
+  polizaAportacionRetencionQnaRepo: asClass(PolizaAportacionRetencionQnaRepository).scoped(),
+  getPolizaAportacionRetencionQnaQuery: asClass(GetPolizaAportacionRetencionQnaQuery).scoped()
 });
 
 /**

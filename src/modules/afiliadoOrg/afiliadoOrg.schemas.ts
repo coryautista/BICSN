@@ -27,6 +27,7 @@ export const AfiliadoOrgSchema = z.object({
   aplicar: z.boolean().nullable(),
   bc: z.string().max(30).nullable(),
   porcentaje: z.number().nullable(),
+  categoriaPuestoOrgId: z.number().int().positive().nullable(),
   numQuinquenios: z.number().int().min(0).nullable(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime()
@@ -58,6 +59,7 @@ export const CreateAfiliadoOrgSchema = z.object({
   aplicar: z.boolean().nullable().optional(),
   bc: z.string().max(30).nullable().optional(),
   porcentaje: z.number().nullable().optional(),
+  categoriaPuestoOrgId: z.number().int().positive().nullable().optional(),
   numQuinquenios: z.number().int().min(0).nullable().optional()
 });
 
@@ -86,6 +88,7 @@ export const UpdateAfiliadoOrgSchema = z.object({
   aplicar: z.boolean().nullable().optional(),
   bc: z.string().max(30).nullable().optional(),
   porcentaje: z.number().nullable().optional(),
+  categoriaPuestoOrgId: z.number().int().positive().nullable().optional(),
   numQuinquenios: z.number().int().min(0).nullable().optional()
 }).refine(
   (data) => Object.keys(data).length > 0,
