@@ -5,6 +5,7 @@ import { handleReportsError } from './infrastructure/errorHandler.js';
 import { aplicacionesQNARoutes } from './aplicacionesQNA/aplicacionesQNA.routes.js';
 import { CAIRRoutes } from './CAIR/CAIR.routes.js';
 import { afiliadosReportesRoutes } from './afiliados/afiliados.routes.js';
+import { polizaAportacionRetencionQnaRoutes } from './polizaAportacionRetencionQna/polizaAportacionRetencionQna.routes.js';
 import { estadoCuentaAhorroRoutes } from './estadoCuentaAhorro/estadoCuentaAhorro.routes.js';
 import { revisionRoutes } from './revision/revision.routes.js';
 import { requireAuth } from '../auth/auth.middleware.js';
@@ -19,6 +20,10 @@ export async function reportesRoutes(fastify: FastifyInstance) {
   
   // Registrar submódulo Afiliados
   await fastify.register(afiliadosReportesRoutes, { prefix: '/afiliados' });
+
+  await fastify.register(polizaAportacionRetencionQnaRoutes, {
+    prefix: '/poliza-aportacion-retencion-qna'
+  });
 
   await fastify.register(estadoCuentaAhorroRoutes, { prefix: '/estado-cuenta-ahorro' });
   await fastify.register(revisionRoutes, { prefix: '/revision' });
