@@ -83,11 +83,13 @@ No se crea otra tabla de relacion afiliado-categoria: la vigente vive en `Afilia
 - [ ] Normalizar CURP/RFC (trim + mayusculas) en rutas/commands. Pendiente.
 - [ ] Proteccion idempotente contra reenvio de alta. Pendiente (requiere decision de llave).
 
-### Fase 2 - Corregir baja y cambio de sueldo (PENDIENTE)
-1. Resolver afiliado/relacion vigente por interno+organica en servidor; no confiar en la copia completa del frontend.
-2. Crear solo Movimiento + MovimientoLaboralDetalle; no insertar nueva persona.
-3. Usar categoria vigente de AfiliadoOrg; mantener envelope de respuesta actual para compatibilidad.
-4. Backfill de internos (26-27 filas) una vez validado el flujo.
+### Fase 2 - Corregir baja y cambio de sueldo (PARCIAL)
+1. [x] Endpoint `GET /v1/afiliadoOrg/actual?interno&org0&org1` para resolver la relacion vigente.
+2. [x] Front Enidad envia `categoriaPuestoOrgId` en cambio de sueldo y las cuatro bajas; el selector preselecciona la categoria vigente.
+3. [x] Checkbox "Aplicar el sueldo de la categoria" para cambio solo de categoria vs categoria+sueldo.
+4. [ ] Servidor debe crear solo Movimiento + MovimientoLaboralDetalle (hoy sigue insertando una persona por movimiento).
+5. [ ] Resolver afiliado/relacion vigente por interno+organica en servidor; no confiar en la copia completa del frontend.
+6. [ ] Backfill de internos (27 filas) tras validar el flujo.
 
 ### Fase 3 - Cambio de puesto como operacion explicita (PENDIENTE)
 1. Nuevo endpoint/flujo con subtipos CATEGORIA/SUELDO/CATEGORIA_SUELDO (seccion 2).
@@ -117,3 +119,5 @@ Alta con/sin interno; reenvio; categoria de otra organica (trigger 52025); baja 
 | 2026-10-28 | 0 | COMPLETADA | Query duplicados: 5 CURP/12 filas; 74=migracion IAPEMI, 361=captura baja |
 | 2026-10-28 | 1 | EN EJECUCION | Migracion 37+38 creadas; codigo alta/compuesto persiste categoria con contexto de trigger; OUTPUT corregido |
 | 2026-10-28 | 1 | APLICADA | Migracion 37 aplicada en Calidad con verificacion 38 OK; preview backfill reclasificado: 27 actualizables (74=MATCH con flag de CURP compartida con captura) |
+| 2026-10-29 | 1 | DESPLEGADA | Backend desplegado en Calidad (`CALIDAD_ONLY_DEPLOY_OK`, Produccion intacta); `/health/detailed` OK; alta con categoria validada con rollback (historico con motivo/actor/fecha); `/afiliadoOrg/actual` responde 401 sin token y devuelve relacion para interno 70134 |
+| 2026-10-29 | 2 | PARCIAL | Front Entidad con commits `feat(auth)`, `fix(categoria-puesto)`, `feat(afiliado)`; typecheck, eslint y build OK; despliegue front pendiente de llave SSH de 10.20.1.90 |
