@@ -113,7 +113,47 @@ Ajuste aplicado en el front (`src/shared/utils/encoding.ts`):
   `services/organica-dependencia/organica-dependencia.api.ts` sobre los campos de
   descripción.
 
-## 6. Observación sobre Firebird y la concatenación de textos
+## 6. Validación E2E del CRUD (Calidad)
+
+Validación por HTTP con token de administrador (firmado con el secreto local, sin
+escribir datos de prueba) y validación de la ruta legacy en transacción con
+`ROLLBACK`.
+
+### Rutas que no escriben (HTTP)
+
+| Caso | Resultado |
+|---|---|
+| `GET /v1/categoria-puesto-org/40094` (versionada con 2 asignaciones) | 200 — expone `categoriaPuestoCatalogoId=1` y `catalogoActivo=true` |
+| `DELETE /v1/categoria-puesto-org/40094` (versionada) | 409 `CATEGORIA_PUESTO_ORG_VERSIONED` — “No se puede eliminar la categoría 40094 porque pertenece a un catálogo versionado. Retírela en una nueva versión del catálogo.” |
+| `PUT /v1/categoria-puesto-org/40094` cerrando `vigenciaFin` | 400 `INVALID_CATEGORIA_PUESTO_ORG_DATA` — “No se puede cerrar la vigencia: 2 afiliado(s) tienen esta categoría asignada. Primero reasigne su puesto.” |
+| `PUT /v1/categoria-puesto-org/999999` | 404 `CATEGORIA_PUESTO_ORG_NOT_FOUND` |
+| `DELETE /v1/categoria-puesto-org/999999` | 404 `CATEGORIA_PUESTO_ORG_NOT_FOUND` |
+| `DELETE` sin rol `admin` | 403 `FORBIDDEN` |
+| `PUT` con `baseConfianza` de 2 caracteres | 400 `FST_ERR_VALIDATION` |
+
+### Ruta legacy (transacción con ROLLBACK, sin escritura)
+
+Categoría legacy `6` (“10 A OFICIAL”, 04/24, sin catálogo y sin referencias):
+
+| Paso | Resultado |
+|---|---|
+| `UPDATE` (patrón `OUTPUT ... INTO` + `SELECT` + limpieza de contexto) | Fila actualizada (`NombreCategoria`, `Porcentaje=77`) sin rechazo del trigger |
+| `DELETE` (conteo por `@@ROWCOUNT`) | 1 fila eliminada |
+| Estado durante la transacción | `existe=0`, `total_categorias=102` |
+| Tras `ROLLBACK` | `existe=1`, `total_categorias=103` (estado original) |
+
+### Integridad final en Calidad
+
+| Indicador | Valor |
+|---|---:|
+| `afi.CategoriaPuestoOrg` | 103 |
+| `afi.MovimientoLaboralDetalle` | 0 |
+| `afi.AfiliadoOrgCategoriaHistorico` | 148 |
+| `afi.Movimiento` | 29 |
+| Categorías con nombre de prueba | 0 |
+| Históricos con motivo de prueba | 0 |
+
+## 7. Observación sobre Firebird y la concatenación de textos
 
 Al construir la búsqueda por nombre se detectó que `CONTAINING` sobre una
 expresión concatenada (`p.NOMBRE || ' ' || p.APELLIDO_PATERNO || ...`) falla con

@@ -14,6 +14,20 @@ No intercambiar bases SQL Server y Firebird entre ambientes:
 
 Antes de scripts de recuperación, migraciones o pruebas cruzadas ejecutar `npm run verify:database:environments`. La explicación operativa está en `DATABASE_ENVIRONMENTS.md` y la matriz reutilizable en `src/config/databaseEnvironments.ts`. No modificar las parejas de los scripts de despliegue sin autorización explícita. Antes de cada despliegue del backend a Producción se debe preguntar y seleccionar explícitamente `AFILIADOS` o `QNA1326`; nunca asumir un destino por defecto.
 
+## Regla de trabajo: Spec-Driven Development (SDD)
+
+En este repositorio se trabaja **spec-driven**: la especificación es la fuente de verdad y precede al código.
+
+1. **Especificar antes de implementar.** Todo cambio funcional (módulo, ruta, regla de negocio, migración o ajuste de UI) se documenta primero en `docs/<modulo>/` (especificación/plan con alcance, contratos, reglas y criterios de aceptación). Si no existe, se crea o se actualiza.
+2. **Implementar contra la especificación.** El código sigue la spec; si la spec y el código discrepan, se corrige la spec primero y se vuelve a implementar.
+3. **Validar contra la especificación.** Cada fase se valida con evidencia reproducible: build, lint, typecheck, pruebas y, cuando aplica, E2E por HTTP o ensayo con `ROLLBACK` en Calidad. Sin evidencia, la fase no está cerrada.
+4. **Documentar el resultado.** La bitácora de la spec se actualiza con lo validado, las incidencias encontradas y las correcciones aplicadas.
+5. **Puertas.** Toda escritura en bases (migraciones, backfills, activaciones) exige preview previo, respaldo y autorización explícita; Producción siempre con selección explícita de Firebird.
+
+Resumen: **Spec → Implementación → Validación con evidencia → Documentación**.
+
+Guía canónica de la secuencia, tipos de evidencia y puertas: `docs/ai/SPEC_DRIVEN_DEVELOPMENT.md`.
+
 ## Skills del proyecto
 
 Usar las skills según el tipo de cambio:
