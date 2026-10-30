@@ -157,9 +157,21 @@ La ruta queda cubierta por el middleware existente de rutas protegidas
 | Movimiento CS | Fila creada (tipo 5, quincena `2026-21`) |
 | Snapshot `MovimientoLaboralDetalle` | Insertado con subtipo `CATEGORIA_SUELDO` |
 | Rollback | Sin residuos: `MovimientoLaboralDetalle` = 0 y el histórico sin incremento |
+| Resolución DI (scope) | Las 5 dependencias del módulo resuelven |
+| Despliegue a Calidad | `CALIDAD_ONLY_DEPLOY_OK` (artefacto `BICSN-calidad-20261030T051353Z.tar.gz`), Producción sin cambios |
+| Salud post-deploy | `/health/detailed` 200; `mssql`, `firebird`, `dependencies` y `qna_legacy_dual_write` OK |
+| Rutas nuevas | `/v1/asignaciones/afiliados`, `/v1/asignaciones/relacion-actual` respondiendo (401 sin token, igual que el resto de rutas protegidas) |
 
 Las validaciones de escritura se ejecutaron dentro de una transacción con
 `ROLLBACK`, por lo que **no** quedó rastro de prueba en Calidad.
+
+### Incidencia durante el despliegue
+
+El primer despliegue falló el health check con `Failed to register modules routes`:
+Awilix resuelve las dependencias **por nombre de parámetro** y las clases del módulo
+usaban `repo`/`firebird` mientras el contenedor registraba
+`asignacionesRepo`/`asignacionesFirebirdService`. Se corrigieron los nombres y se
+validó la resolución del scope antes de redesplegar.
 
 ## 7. Riesgos y pendientes
 
