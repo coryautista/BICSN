@@ -58,8 +58,18 @@ export class AsignarCategoriaCommand {
   async execute(input: AsignarCategoriaInput): Promise<AsignarResultado> {
     this.validateInput(input);
 
-    const { quincena, anio } = parsePeriodoMovimiento(input.periodo);
-    validarFechaMovimientoPeriodo(MOVIMIENTO_TIPO.CAMBIO_SUELDO, input.fechaMovimiento, anio, quincena);
+    // Validaciones de periodo/fecha: los errores de politica se traducen a 400
+    let quincena: number;
+    let anio: number;
+    try {
+      ({ quincena, anio } = parsePeriodoMovimiento(input.periodo));
+      validarFechaMovimientoPeriodo(MOVIMIENTO_TIPO.CAMBIO_SUELDO, input.fechaMovimiento, anio, quincena);
+    } catch (error: any) {
+      throw new AsignacionValidationError(
+        'periodo',
+        error instanceof Error ? error.message : 'Periodo o fecha de movimiento inválidos',
+      );
+    }
 
     const logContext = {
       operation: 'asignarCategoria',

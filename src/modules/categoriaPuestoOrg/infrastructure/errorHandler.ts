@@ -35,7 +35,7 @@ const logger = pino({
 });
 
 /**
- * Handler centralizado para errores del módulo CategoriaPuestoOrg
+ * Handler centralizado para errores del mÃ³dulo CategoriaPuestoOrg
  * Mapea errores de dominio a respuestas HTTP apropiadas con logging estructurado
  */
 export function handleCategoriaPuestoOrgError(error: any, reply: FastifyReply): FastifyReply {
@@ -46,10 +46,10 @@ export function handleCategoriaPuestoOrgError(error: any, reply: FastifyReply): 
     timestamp: new Date().toISOString()
   };
 
-  // Logging estructurado según tipo de error
+  // Logging estructurado segÃºn tipo de error
   if (error instanceof CategoriaPuestoOrgNotFoundError) {
-    logger.warn({ ...logContext, categoriaPuestoOrgId: (error as any).details?.categoriaPuestoOrgId }, 'Categoría de puesto orgánico no encontrada');
-    return reply.code(404).send(fail('CATEGORIA_PUESTO_ORG_NOT_FOUND', error.message));
+    logger.warn({ ...logContext, categoriaPuestoOrgId: (error as any).details?.categoriaPuestoOrgId }, 'CategorÃ­a de puesto orgÃ¡nico no encontrada');
+    return reply.code(404).send(fail(error.message, 'CATEGORIA_PUESTO_ORG_NOT_FOUND'));
   }
 
   if (error instanceof InvalidCategoriaPuestoOrgDataError) {
@@ -57,23 +57,23 @@ export function handleCategoriaPuestoOrgError(error: any, reply: FastifyReply): 
       ...logContext,
       field: (error as any).details?.field,
       reason: (error as any).details?.reason
-    }, 'Datos de categoría de puesto orgánico inválidos');
-    return reply.code(400).send(fail('INVALID_CATEGORIA_PUESTO_ORG_DATA', error.message));
+    }, 'Datos de categorÃ­a de puesto orgÃ¡nico invÃ¡lidos');
+    return reply.code(400).send(fail(error.message, 'INVALID_CATEGORIA_PUESTO_ORG_DATA'));
   }
 
   if (error instanceof InvalidOrgHierarchyError) {
-    logger.warn({ ...logContext }, 'Jerarquía orgánica inválida');
-    return reply.code(400).send(fail('INVALID_ORG_HIERARCHY', error.message));
+    logger.warn({ ...logContext }, 'JerarquÃ­a orgÃ¡nica invÃ¡lida');
+    return reply.code(400).send(fail(error.message, 'INVALID_ORG_HIERARCHY'));
   }
 
   if (error instanceof InvalidNivelError) {
-    logger.warn({ ...logContext, nivel: (error as any).details?.nivel }, 'Nivel inválido');
-    return reply.code(400).send(fail('INVALID_NIVEL', error.message));
+    logger.warn({ ...logContext, nivel: (error as any).details?.nivel }, 'Nivel invÃ¡lido');
+    return reply.code(400).send(fail(error.message, 'INVALID_NIVEL'));
   }
 
   if (error instanceof InvalidIngresoBrutoError) {
-    logger.warn({ ...logContext, ingreso: (error as any).details?.ingreso }, 'Ingreso bruto inválido');
-    return reply.code(400).send(fail('INVALID_INGRESO_BRUTO', error.message));
+    logger.warn({ ...logContext, ingreso: (error as any).details?.ingreso }, 'Ingreso bruto invÃ¡lido');
+    return reply.code(400).send(fail(error.message, 'INVALID_INGRESO_BRUTO'));
   }
 
   if (error instanceof InvalidVigenciaDatesError) {
@@ -81,8 +81,8 @@ export function handleCategoriaPuestoOrgError(error: any, reply: FastifyReply): 
       ...logContext,
       vigenciaInicio: (error as any).details?.vigenciaInicio,
       vigenciaFin: (error as any).details?.vigenciaFin
-    }, 'Fechas de vigencia inválidas');
-    return reply.code(400).send(fail('INVALID_VIGENCIA_DATES', error.message));
+    }, 'Fechas de vigencia invÃ¡lidas');
+    return reply.code(400).send(fail(error.message, 'INVALID_VIGENCIA_DATES'));
   }
 
   if (error instanceof DuplicateCategoriaPuestoOrgError) {
@@ -91,26 +91,26 @@ export function handleCategoriaPuestoOrgError(error: any, reply: FastifyReply): 
       categoria: (error as any).details?.categoria,
       org0: (error as any).details?.org0,
       org1: (error as any).details?.org1
-    }, 'Categoría de puesto orgánico duplicada');
-    return reply.code(409).send(fail('DUPLICATE_CATEGORIA_PUESTO_ORG', error.message));
+    }, 'CategorÃ­a de puesto orgÃ¡nico duplicada');
+    return reply.code(409).send(fail(error.message, 'DUPLICATE_CATEGORIA_PUESTO_ORG'));
   }
 
   if (error instanceof CategoriaPuestoOrgInUseError) {
-    logger.warn({ ...logContext, categoriaPuestoOrgId: (error as any).details?.categoriaPuestoOrgId }, 'Categoría de puesto orgánico en uso');
-    return reply.code(409).send(fail('CATEGORIA_PUESTO_ORG_IN_USE', error.message));
+    logger.warn({ ...logContext, categoriaPuestoOrgId: (error as any).details?.categoriaPuestoOrgId }, 'CategorÃ­a de puesto orgÃ¡nico en uso');
+    return reply.code(409).send(fail(error.message, 'CATEGORIA_PUESTO_ORG_IN_USE'));
   }
 
   if (error instanceof CategoriaPuestoOrgVersionedError) {
-    logger.warn({ ...logContext, categoriaPuestoOrgId: (error as any).details?.categoriaPuestoOrgId }, 'Categoría de puesto orgánico versionada');
-    return reply.code(409).send(fail('CATEGORIA_PUESTO_ORG_VERSIONED', error.message));
+    logger.warn({ ...logContext, categoriaPuestoOrgId: (error as any).details?.categoriaPuestoOrgId }, 'CategorÃ­a de puesto orgÃ¡nico versionada');
+    return reply.code(409).send(fail(error.message, 'CATEGORIA_PUESTO_ORG_VERSIONED'));
   }
 
   if (error instanceof CategoriaPuestoOrgRegistrationError) {
     logger.error({
       ...logContext,
       stack: error.stack
-    }, 'Error al registrar categoría de puesto orgánico');
-    return reply.code(500).send(fail('CATEGORIA_PUESTO_ORG_REGISTRATION_ERROR', error.message));
+    }, 'Error al registrar categorÃ­a de puesto orgÃ¡nico');
+    return reply.code(500).send(fail(error.message, 'CATEGORIA_PUESTO_ORG_REGISTRATION_ERROR'));
   }
 
   if (error instanceof CategoriaPuestoOrgUpdateError) {
@@ -118,8 +118,8 @@ export function handleCategoriaPuestoOrgError(error: any, reply: FastifyReply): 
       ...logContext,
       categoriaPuestoOrgId: (error as any).details?.categoriaPuestoOrgId,
       stack: error.stack
-    }, 'Error al actualizar categoría de puesto orgánico');
-    return reply.code(500).send(fail('CATEGORIA_PUESTO_ORG_UPDATE_ERROR', error.message));
+    }, 'Error al actualizar categorÃ­a de puesto orgÃ¡nico');
+    return reply.code(500).send(fail(error.message, 'CATEGORIA_PUESTO_ORG_UPDATE_ERROR'));
   }
 
   if (error instanceof CategoriaPuestoOrgDeletionError) {
@@ -127,8 +127,8 @@ export function handleCategoriaPuestoOrgError(error: any, reply: FastifyReply): 
       ...logContext,
       categoriaPuestoOrgId: (error as any).details?.categoriaPuestoOrgId,
       stack: error.stack
-    }, 'Error al eliminar categoría de puesto orgánico');
-    return reply.code(500).send(fail('CATEGORIA_PUESTO_ORG_DELETION_ERROR', error.message));
+    }, 'Error al eliminar categorÃ­a de puesto orgÃ¡nico');
+    return reply.code(500).send(fail(error.message, 'CATEGORIA_PUESTO_ORG_DELETION_ERROR'));
   }
 
   if (error instanceof CategoriaPuestoOrgQueryError) {
@@ -136,17 +136,17 @@ export function handleCategoriaPuestoOrgError(error: any, reply: FastifyReply): 
       ...logContext,
       operation: (error as any).details?.operation,
       stack: error.stack
-    }, 'Error en consulta de categorías de puesto orgánico');
-    return reply.code(500).send(fail('CATEGORIA_PUESTO_ORG_QUERY_ERROR', error.message));
+    }, 'Error en consulta de categorÃ­as de puesto orgÃ¡nico');
+    return reply.code(500).send(fail(error.message, 'CATEGORIA_PUESTO_ORG_QUERY_ERROR'));
   }
 
-  // Errores de dominio genéricos
+  // Errores de dominio genÃ©ricos
   if (error instanceof DomainError) {
     logger.error({
       ...logContext,
       stack: error.stack
-    }, 'Error de dominio no manejado específicamente');
-    return reply.code(500).send(fail(error.code, error.message));
+    }, 'Error de dominio no manejado especÃ­ficamente');
+    return reply.code(500).send(fail(error.message, error.code));
   }
 
   // Errores de base de datos mssql
@@ -158,9 +158,9 @@ export function handleCategoriaPuestoOrgError(error: any, reply: FastifyReply): 
       sqlCode: dbError.code,
       sqlNumber: dbError.number,
       stack: error.stack
-    }, 'Error de base de datos en módulo categoriaPuestoOrg');
+    }, 'Error de base de datos en mÃ³dulo categoriaPuestoOrg');
 
-    // Mensajes más descriptivos según el tipo de error SQL
+    // Mensajes mÃ¡s descriptivos segÃºn el tipo de error SQL
     let errorMessage = 'Error de base de datos';
     if (dbError.message) {
       if (dbError.message.includes('Invalid column name')) {
@@ -172,29 +172,29 @@ export function handleCategoriaPuestoOrgError(error: any, reply: FastifyReply): 
       } else if (dbError.message.includes('Cannot insert NULL')) {
         errorMessage = 'No se puede insertar un valor nulo en un campo requerido';
       } else if (dbError.message.includes('requiere contexto autorizado')) {
-        errorMessage = 'La actualización de categorías versionadas requiere autorización';
+        errorMessage = 'La actualizaciÃ³n de categorÃ­as versionadas requiere autorizaciÃ³n';
       } else if (dbError.message.includes('No se puede eliminar una categoria')) {
-        errorMessage = 'No se puede eliminar una categoría que pertenece a un catálogo versionado';
+        errorMessage = 'No se puede eliminar una categorÃ­a que pertenece a un catÃ¡logo versionado';
       } else if (dbError.message.includes('catalogo inactivo')) {
-        errorMessage = 'No se pueden modificar categorías de un catálogo cerrado';
+        errorMessage = 'No se pueden modificar categorÃ­as de un catÃ¡logo cerrado';
       } else if (dbError.message.includes('ambito organico')) {
-        errorMessage = 'La categoría no pertenece al ámbito orgánico del catálogo';
+        errorMessage = 'La categorÃ­a no pertenece al Ã¡mbito orgÃ¡nico del catÃ¡logo';
       } else if (dbError.message.includes('el target table')) {
-        errorMessage = 'Conflicto interno de versión de fila, reintente';
+        errorMessage = 'Conflicto interno de versiÃ³n de fila, reintente';
       } else {
         errorMessage = `Error de base de datos: ${dbError.message}`;
       }
     }
 
-    return reply.code(500).send(fail('DATABASE_ERROR', errorMessage));
+    return reply.code(500).send(fail(errorMessage, 'DATABASE_ERROR'));
   }
 
-  // Errores genéricos no tipados
+  // Errores genÃ©ricos no tipados
   logger.error({
     ...logContext,
     errorMessage: error.message,
     stack: error.stack
-  }, 'Error inesperado en módulo categoriaPuestoOrg');
+  }, 'Error inesperado en mÃ³dulo categoriaPuestoOrg');
 
-  return reply.code(500).send(fail('CATEGORIA_PUESTO_ORG_INTERNAL_ERROR', error.message || 'Error interno del servidor'));
+  return reply.code(500).send(fail(error.message || 'Error interno del servidor', 'CATEGORIA_PUESTO_ORG_INTERNAL_ERROR'));
 }
