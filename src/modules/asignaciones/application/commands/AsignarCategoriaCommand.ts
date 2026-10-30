@@ -51,8 +51,8 @@ type CategoriaConOrg = CategoriaAsignada & {
 
 export class AsignarCategoriaCommand {
   constructor(
-    private repo: AsignacionesRepository,
-    private firebird: AsignacionesFirebirdService
+    private asignacionesRepo: AsignacionesRepository,
+    private asignacionesFirebirdService: AsignacionesFirebirdService
   ) {}
 
   async execute(input: AsignarCategoriaInput): Promise<AsignarResultado> {
@@ -70,14 +70,14 @@ export class AsignarCategoriaCommand {
       userId: input.userId,
       userUid: input.userUid
     };
-    logger.info(logContext, 'Asignando categoría de puesto');
+    logger.info(logContext, 'Asignando categorÃ­a de puesto');
 
     try {
       const org0 = input.org0.trim().padStart(2, '0');
       const org1 = input.org1.trim().padStart(2, '0');
 
-      // 1. Relación activa en SQL Server (por interno o, si SQL no lo tiene, por CURP/RFC)
-      const relacionRow = await this.repo.findRelacionActiva(
+      // 1. RelaciÃ³n activa en SQL Server (por interno o, si SQL no lo tiene, por CURP/RFC)
+      const relacionRow = await this.asignacionesRepo.findRelacionActiva(
         input.interno,
         org0,
         org1,
@@ -92,20 +92,20 @@ export class AsignarCategoriaCommand {
       const resolucion: 'INTERNO' | 'CURP_RFC' = relacion.interno === input.interno ? 'INTERNO' : 'CURP_RFC';
       const internoSincronizado = relacion.interno === null;
 
-      // 2. Categoría destino: debe ser versionada, de catálogo activo y vigente
-      const categoriaNueva = (await this.repo.findCategoriaById(input.categoriaPuestoOrgId)) as CategoriaConOrg | null;
+      // 2. CategorÃ­a destino: debe ser versionada, de catÃ¡logo activo y vigente
+      const categoriaNueva = (await this.asignacionesRepo.findCategoriaById(input.categoriaPuestoOrgId)) as CategoriaConOrg | null;
       if (!categoriaNueva) {
         throw new AsignacionNotFoundError(`categoria=${input.categoriaPuestoOrgId}`);
       }
       if (categoriaNueva.categoriaPuestoCatalogoId === null) {
         throw new AsignacionConflictError(
-          'La categoría destino no pertenece a un catálogo versionado y no puede asignarse.',
+          'La categorÃ­a destino no pertenece a un catÃ¡logo versionado y no puede asignarse.',
           { categoriaPuestoOrgId: categoriaNueva.categoriaPuestoOrgId },
         );
       }
       if (categoriaNueva.catalogoActivo !== true) {
         throw new AsignacionConflictError(
-          'La categoría destino pertenece a un catálogo cerrado.',
+          'La categorÃ­a destino pertenece a un catÃ¡logo cerrado.',
           { categoriaPuestoOrgId: categoriaNueva.categoriaPuestoOrgId },
         );
       }
@@ -116,12 +116,12 @@ export class AsignarCategoriaCommand {
         : null;
       if (vigenciaInicio > fechaEfectiva || (vigenciaFin && vigenciaFin < fechaEfectiva)) {
         throw new AsignacionConflictError(
-          `La categoría no está vigente en la fecha ${input.fechaMovimiento}.`,
+          `La categorÃ­a no estÃ¡ vigente en la fecha ${input.fechaMovimiento}.`,
           { vigenciaInicio: categoriaNueva.vigenciaInicio, vigenciaFin: categoriaNueva.vigenciaFin },
         );
       }
 
-      // 3. Orgánica exacta (trigger también la exige)
+      // 3. OrgÃ¡nica exacta (trigger tambiÃ©n la exige)
       const orgMatch =
         categoriaNueva.org0 === relacion.claveOrganica0 &&
         categoriaNueva.org1 === relacion.claveOrganica1 &&
@@ -129,7 +129,7 @@ export class AsignarCategoriaCommand {
         categoriaNueva.org3 === relacion.claveOrganica3;
       if (!orgMatch) {
         throw new AsignacionConflictError(
-          'La categoría no pertenece a la orgánica exacta del afiliado.',
+          'La categorÃ­a no pertenece a la orgÃ¡nica exacta del afiliado.',
           {
             afiliadoOrg: [
               relacion.claveOrganica0,
@@ -152,8 +152,8 @@ export class AsignarCategoriaCommand {
       const nuevoPorcentaje = categoriaNueva.porcentaje ?? relacion.porcentaje;
       const nuevoBc = categoriaNueva.baseConfianza ?? relacion.bc;
 
-      // 5. Estado actual en Firebird y decisión de cambio
-      const orgPersonal = await this.firebird.getOrgPersonalActual(input.interno, org0, org1);
+      // 5. Estado actual en Firebird y decisiÃ³n de cambio
+      const orgPersonal = await this.asignacionesFirebirdService.getOrgPersonalActual(input.interno, org0, org1);
       if (!orgPersonal) {
         throw new AsignacionConflictError(
           `No existe registro activo en Firebird ORG_PERSONAL para el interno ${input.interno} en ${org0}/${org1}.`,
@@ -183,7 +183,7 @@ export class AsignarCategoriaCommand {
           textosIguen(relacion.porcentaje === null ? null : String(relacion.porcentaje), nuevoPorcentaje === null ? null : String(nuevoPorcentaje)) &&
           textosIguen(relacion.bc, nuevoBc)) {
         throw new AsignacionConflictError(
-          'La asignación no genera ningún cambio respecto a los datos actuales.',
+          'La asignaciÃ³n no genera ningÃºn cambio respecto a los datos actuales.',
           { categoriaPuestoOrgId: categoriaNueva.categoriaPuestoOrgId },
         );
       }
@@ -206,7 +206,7 @@ export class AsignarCategoriaCommand {
         }
       }
 
-      // 7. Transacción
+      // 7. TransacciÃ³n
       const transaction = pool.transaction();
       await transaction.begin();
       try {
@@ -390,7 +390,7 @@ export class AsignarCategoriaCommand {
           movimientoId: movimiento?.id ?? null,
           detalleId,
           subtipo,
-        }, 'Categoría asignada exitosamente');
+        }, 'CategorÃ­a asignada exitosamente');
 
         return {
           afiliadoOrg: {
@@ -423,8 +423,8 @@ export class AsignarCategoriaCommand {
       if (error instanceof Error && error.message.startsWith('MOVIMIENTO_')) {
         throw new AsignacionValidationError('movimiento', error.message);
       }
-      logger.error({ ...logContext, error: error.message, stack: error.stack }, 'Error al asignar categoría');
-      throw new AsignacionCommandError('Error al asignar categoría de puesto', {
+      logger.error({ ...logContext, error: error.message, stack: error.stack }, 'Error al asignar categorÃ­a');
+      throw new AsignacionCommandError('Error al asignar categorÃ­a de puesto', {
         originalError: error.message,
       });
     }
@@ -444,10 +444,10 @@ export class AsignarCategoriaCommand {
       throw new AsignacionValidationError('aplicarSueldoCategoria', 'Debe ser booleano');
     }
     if (!input.aplicarSueldoCategoria && (input.sueldoManual === undefined || input.sueldoManual === null || input.sueldoManual <= 0)) {
-      throw new AsignacionValidationError('sueldoManual', 'Debe indicar el sueldo cuando no se aplica el de la categoría');
+      throw new AsignacionValidationError('sueldoManual', 'Debe indicar el sueldo cuando no se aplica el de la categorÃ­a');
     }
     if (!input.motivo || input.motivo.trim().length < 5) {
-      throw new AsignacionValidationError('motivo', 'Debe describir el motivo (mínimo 5 caracteres)');
+      throw new AsignacionValidationError('motivo', 'Debe describir el motivo (mÃ­nimo 5 caracteres)');
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.fechaMovimiento)) {
       throw new AsignacionValidationError('fechaMovimiento', 'Debe tener formato YYYY-MM-DD');

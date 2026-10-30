@@ -9,7 +9,7 @@ const logger = pino({
 });
 
 export class BuscarAfiliadosAsignacionQuery {
-  constructor(private firebird: AsignacionesFirebirdService) {}
+  constructor(private asignacionesFirebirdService: AsignacionesFirebirdService) {}
 
   async execute(q: string, org0: string, org1: string, limite = 50): Promise<AfiliadoBusqueda[]> {
     if (!org0 || org0.trim().length === 0) {
@@ -26,7 +26,12 @@ export class BuscarAfiliadosAsignacionQuery {
     logger.info(logContext, 'Buscando afiliados en Firebird para asignación');
 
     try {
-      return await this.firebird.buscarAfiliados(q, org0.trim().padStart(2, '0'), org1.trim().padStart(2, '0'), limite);
+      return await this.asignacionesFirebirdService.buscarAfiliados(
+        q,
+        org0.trim().padStart(2, '0'),
+        org1.trim().padStart(2, '0'),
+        limite
+      );
     } catch (error: any) {
       if (error instanceof AsignacionValidationError) throw error;
       logger.error({ ...logContext, error: error.message }, 'Error al buscar afiliados');

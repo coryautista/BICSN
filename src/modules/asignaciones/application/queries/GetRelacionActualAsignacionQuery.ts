@@ -31,8 +31,8 @@ function comparar(
 
 export class GetRelacionActualAsignacionQuery {
   constructor(
-    private repo: AsignacionesRepository,
-    private firebird: AsignacionesFirebirdService
+    private asignacionesRepo: AsignacionesRepository,
+    private asignacionesFirebirdService: AsignacionesFirebirdService
   ) {}
 
   async execute(
@@ -56,16 +56,22 @@ export class GetRelacionActualAsignacionQuery {
       const org0Padded = org0.trim().padStart(2, '0');
       const org1Padded = org1.trim().padStart(2, '0');
 
-      const relacionRow = await this.repo.findRelacionActiva(interno, org0Padded, org1Padded, curp ?? null, rfc ?? null);
+      const relacionRow = await this.asignacionesRepo.findRelacionActiva(
+        interno,
+        org0Padded,
+        org1Padded,
+        curp ?? null,
+        rfc ?? null
+      );
       if (!relacionRow) {
         throw new AsignacionNotFoundError(`interno=${interno} ${org0Padded}/${org1Padded}`);
       }
 
       const hoy = new Date().toISOString().split('T')[0];
       const [historico, firebird, categoriasDisponibles] = await Promise.all([
-        this.repo.findHistorico(relacionRow.relacion.afiliadoOrgId),
-        this.firebird.getOrgPersonalActual(interno, org0Padded, org1Padded),
-        this.repo.findCategoriasDisponibles(
+        this.asignacionesRepo.findHistorico(relacionRow.relacion.afiliadoOrgId),
+        this.asignacionesFirebirdService.getOrgPersonalActual(interno, org0Padded, org1Padded),
+        this.asignacionesRepo.findCategoriasDisponibles(
           relacionRow.relacion.claveOrganica0 ?? org0Padded,
           relacionRow.relacion.claveOrganica1 ?? org1Padded,
           relacionRow.relacion.claveOrganica2 ?? null,
