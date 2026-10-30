@@ -108,6 +108,9 @@ import { AsignacionesFirebirdService } from '../modules/asignaciones/infrastruct
 import { BuscarAfiliadosAsignacionQuery } from '../modules/asignaciones/application/queries/BuscarAfiliadosAsignacionQuery.js';
 import { GetRelacionActualAsignacionQuery } from '../modules/asignaciones/application/queries/GetRelacionActualAsignacionQuery.js';
 import { AsignarCategoriaCommand } from '../modules/asignaciones/application/commands/AsignarCategoriaCommand.js';
+import { CatalogoPuestoRepository } from '../modules/categoriaPuestoCatalogo/infrastructure/persistence/CatalogoPuestoRepository.js';
+import { CatalogoVersionService } from '../modules/categoriaPuestoCatalogo/application/services/CatalogoVersionService.js';
+import { LoteCambiosService } from '../modules/categoriaPuestoCatalogo/application/services/LoteCambiosService.js';
 
 // Calles Module
 import { CalleRepository } from '../modules/calles/infrastructure/persistence/CalleRepository.js';
@@ -755,6 +758,15 @@ container.register({
 
   // Commands (Scoped)
   asignarCategoriaCommand: asClass(AsignarCategoriaCommand).scoped(),
+
+  // ============================================================================
+  // CATEGORIA PUESTO CATALOGO MODULE (versionado anual de catalogos)
+  // ============================================================================
+
+  // Infrastructure (Scoped)
+  catalogoPuestoRepo: asClass(CatalogoPuestoRepository).scoped(),
+  catalogoVersionService: asClass(CatalogoVersionService).scoped(),
+  loteCambiosService: asClass(LoteCambiosService).scoped(),
   
   // ============================================================================
   // CALLES MODULE
