@@ -49,6 +49,8 @@
     "apply:amovea:afiliados:calidad": "tsx scripts/migrate-amovea-calidad.ts --stage=people --execute --confirm-quality=SII-ISSSSPEA",
     "verify:amovea:calidad": "tsx scripts/verify-amovea-calidad.ts",
     "preview:iapemi:interno:calidad": "npm run verify:database:environments && tsx scripts/preview-iapemi-interno-backfill-calidad.ts",
+    "preview:backfill:iapemi-internos:calidad": "npm run verify:database:environments && tsx scripts/backfill-iapemi-internos-calidad.ts",
+    "apply:backfill:iapemi-internos:calidad": "tsx scripts/backfill-iapemi-internos-calidad.ts --execute --confirm-quality=SII-ISSSSPEA",
     "preview:movimiento-laboral:calidad": "npm run verify:database:environments && tsx scripts/migrate-movimiento-laboral-calidad.ts",
     "apply:movimiento-laboral:calidad": "tsx scripts/migrate-movimiento-laboral-calidad.ts --execute --confirm-quality=SII-ISSSSPEA",
     "package:deploy:calidad": "tsx scripts/package-quality-deploy.ts",

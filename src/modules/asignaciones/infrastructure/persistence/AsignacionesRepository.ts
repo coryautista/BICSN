@@ -82,6 +82,9 @@ export class AsignacionesRepository {
           )
         ORDER BY
           CASE WHEN @interno IS NOT NULL AND ao.interno = @interno THEN 0 ELSE 1 END,
+          -- Prioriza la fila que tiene puesto asignado (la afiliacion base) sobre las
+          -- capturas de movimiento, que se crean sin categoria.
+          CASE WHEN ao.CategoriaPuestoOrgId IS NOT NULL THEN 0 ELSE 1 END,
           ao.id DESC
       `);
 

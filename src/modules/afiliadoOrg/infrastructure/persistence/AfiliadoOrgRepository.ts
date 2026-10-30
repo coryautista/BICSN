@@ -187,7 +187,9 @@ export class AfiliadoOrgRepository implements IAfiliadoOrgRepository {
           AND claveOrganica0 = @org0
           AND claveOrganica1 = @org1
           AND activo = 1
-        ORDER BY id DESC
+        ORDER BY
+          CASE WHEN CategoriaPuestoOrgId IS NOT NULL THEN 0 ELSE 1 END,
+          id DESC
       `);
     const row = r.recordset[0];
     if (!row) return undefined;
