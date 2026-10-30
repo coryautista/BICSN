@@ -36,6 +36,29 @@ export class UpdateCategoriaPuestoOrgCommand {
         throw new CategoriaPuestoOrgNotFoundError(data.categoriaPuestoOrgId);
       }
 
+      // Categorías de catálogo cerrado son inmutables (trazabilidad)
+      if (existing.categoriaPuestoCatalogoId !== null && existing.catalogoActivo === false) {
+        throw new InvalidCategoriaPuestoOrgDataError(
+          'catalogo',
+          'No se puede editar una categoría de un catálogo cerrado. Genere una nueva versión.',
+        );
+      }
+
+      // En categorías versionadas, cerrar vigencia exige no dejar relaciones activas
+      if (
+        existing.categoriaPuestoCatalogoId !== null &&
+        data.vigenciaFin !== undefined &&
+        data.vigenciaFin !== null
+      ) {
+        const referencias = await this.categoriaPuestoOrgRepo.contarReferencias(data.categoriaPuestoOrgId);
+        if (referencias.afiliadoOrg > 0) {
+          throw new InvalidCategoriaPuestoOrgDataError(
+            'vigenciaFin',
+            `No se puede cerrar la vigencia: ${referencias.afiliadoOrg} afiliado(s) tienen esta categoría asignada. Primero reasigne su puesto.`,
+          );
+        }
+      }
+
       const result = await this.categoriaPuestoOrgRepo.update(data);
 
       logger.info({

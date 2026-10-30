@@ -29,8 +29,9 @@ desde el frontend de Administrador.
 | Nueva versión                  | Copia el catálogo anterior; sólo se editan las categorías que cambien                                                                                                                                       |
 | Relaciones al versionar        | Se remapean al nuevo `CategoriaPuestoOrgId` y se guarda histórico del cambio                                                                                                                                |
 | Categorías del listado inicial | Ya existen en `afi.CategoriaPuestoOrg` (26 para `04/24/01/01`); no se crean nuevas                                                                                                                          |
-| Eliminación                    | Prohibida para categorías o versiones con relaciones; preferir cierre de vigencia                                                                                                                           |
+| Eliminación                    | Prohibida para categorías o versiones con relaciones; preferir cierre de vigencia. Excepción: categorías **legacy** (sin catálogo) sin ninguna referencia pueden borrarse físicamente con confirmación (ver `docs/categoriaPuesto/REGLAS_EDICION_BORRADO_CATEGORIA_PUESTO.md`) |
 | Carga de relaciones inicial    | Se recibió un listado externo de usuarios de `04/24/01/01` con categoría asignada; se procesará sólo con `RFC`/`CURP` + categoría; el listado con datos personales **no se versionará en este repositorio** |
+| Asociación de puesto           | La relación afiliado-puesto se administra desde Administración con el módulo `asignaciones` (`docs/asignaciones/ESPECIFICACION_MODULO_ASIGNACIONES.md`): SQL Server es la fuente de verdad, Firebird solo recibe el movimiento `CS` cuando hay diferencias |
 
 ## Modelo de datos
 

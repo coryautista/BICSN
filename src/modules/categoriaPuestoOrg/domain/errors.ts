@@ -66,8 +66,17 @@ export class CategoriaPuestoOrgInUseError extends BusinessRuleViolationError {
   constructor(categoriaPuestoOrgId: number, details?: any) {
     super(`No se puede eliminar la categoría de puesto orgánico ${categoriaPuestoOrgId} porque está siendo utilizada`, {
       categoriaPuestoOrgId,
-      ...details
+      ...details,
     });
+  }
+}
+
+export class CategoriaPuestoOrgVersionedError extends BusinessRuleViolationError {
+  constructor(categoriaPuestoOrgId: number, details?: any) {
+    super(
+      `No se puede eliminar la categoría ${categoriaPuestoOrgId} porque pertenece a un catálogo versionado. Retírela en una nueva versión del catálogo.`,
+      { categoriaPuestoOrgId, ...details },
+    );
   }
 }
 

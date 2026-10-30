@@ -14,7 +14,8 @@ import {
   CategoriaPuestoOrgRegistrationError,
   CategoriaPuestoOrgUpdateError,
   CategoriaPuestoOrgDeletionError,
-  CategoriaPuestoOrgQueryError
+  CategoriaPuestoOrgQueryError,
+  CategoriaPuestoOrgVersionedError
 } from '../domain/errors.js';
 
 // Verificar si es un error de mssql
@@ -99,6 +100,11 @@ export function handleCategoriaPuestoOrgError(error: any, reply: FastifyReply): 
     return reply.code(409).send(fail('CATEGORIA_PUESTO_ORG_IN_USE', error.message));
   }
 
+  if (error instanceof CategoriaPuestoOrgVersionedError) {
+    logger.warn({ ...logContext, categoriaPuestoOrgId: (error as any).details?.categoriaPuestoOrgId }, 'Categoría de puesto orgánico versionada');
+    return reply.code(409).send(fail('CATEGORIA_PUESTO_ORG_VERSIONED', error.message));
+  }
+
   if (error instanceof CategoriaPuestoOrgRegistrationError) {
     logger.error({
       ...logContext,
@@ -165,6 +171,16 @@ export function handleCategoriaPuestoOrgError(error: any, reply: FastifyReply): 
         errorMessage = 'Los datos referenciados no existen';
       } else if (dbError.message.includes('Cannot insert NULL')) {
         errorMessage = 'No se puede insertar un valor nulo en un campo requerido';
+      } else if (dbError.message.includes('requiere contexto autorizado')) {
+        errorMessage = 'La actualización de categorías versionadas requiere autorización';
+      } else if (dbError.message.includes('No se puede eliminar una categoria')) {
+        errorMessage = 'No se puede eliminar una categoría que pertenece a un catálogo versionado';
+      } else if (dbError.message.includes('catalogo inactivo')) {
+        errorMessage = 'No se pueden modificar categorías de un catálogo cerrado';
+      } else if (dbError.message.includes('ambito organico')) {
+        errorMessage = 'La categoría no pertenece al ámbito orgánico del catálogo';
+      } else if (dbError.message.includes('el target table')) {
+        errorMessage = 'Conflicto interno de versión de fila, reintente';
       } else {
         errorMessage = `Error de base de datos: ${dbError.message}`;
       }

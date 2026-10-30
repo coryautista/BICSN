@@ -4,6 +4,33 @@ import { CategoriaPuestoOrg, CreateCategoriaPuestoOrgData, UpdateCategoriaPuesto
 import { CategoriaPuestoOrgNotFoundError, InvalidCategoriaPuestoOrgDataError } from '../../domain/errors.js';
 import sql from 'mssql';
 
+const COLUMNS = `
+  c.CategoriaPuestoOrgId,
+  c.Nivel,
+  c.Org0,
+  c.Org1,
+  c.Org2,
+  c.Org3,
+  c.Categoria,
+  c.NombreCategoria,
+  c.IngresoBrutoMensual,
+  c.VigenciaInicio,
+  c.VigenciaFin,
+  c.BaseConfianza,
+  c.Porcentaje,
+  c.Sindicalizado,
+  c.DiasAguinaldo,
+  c.DiasAguinaldoSindicalizado,
+  c.CategoriaPuestoCatalogoId,
+  cat.Activo AS CatalogoActivo
+`;
+
+const FROM = `
+  FROM afi.CategoriaPuestoOrg c
+  LEFT JOIN afi.CategoriaPuestoCatalogo cat
+    ON cat.CategoriaPuestoCatalogoId = c.CategoriaPuestoCatalogoId
+`;
+
 export class CategoriaPuestoOrgRepository implements ICategoriaPuestoOrgRepository {
   constructor(private mssqlPool: ConnectionPool) {}
 
@@ -18,8 +45,8 @@ export class CategoriaPuestoOrgRepository implements ICategoriaPuestoOrgReposito
       categoria: row.Categoria,
       nombreCategoria: row.NombreCategoria,
       ingresoBrutoMensual: row.IngresoBrutoMensual,
-      vigenciaInicio: row.VigenciaInicio,
-      vigenciaFin: row.VigenciaFin,
+      vigenciaInicio: row.vigenciaInicio ?? row.VigenciaInicio,
+      vigenciaFin: row.vigenciaFin ?? row.VigenciaFin,
       createdAt: row.createdAt ?? null,
       updatedAt: row.updatedAt ?? null,
       createdBy: row.createdBy ?? null,
@@ -28,7 +55,11 @@ export class CategoriaPuestoOrgRepository implements ICategoriaPuestoOrgReposito
       porcentaje: row.Porcentaje,
       sindicalizado: row.Sindicalizado === null || row.Sindicalizado === undefined ? null : row.Sindicalizado === 1 || row.Sindicalizado === true,
       diasAguinaldo: row.DiasAguinaldo ?? null,
-      diasAguinaldoSindicalizado: row.DiasAguinaldoSindicalizado ?? null
+      diasAguinaldoSindicalizado: row.DiasAguinaldoSindicalizado ?? null,
+      categoriaPuestoCatalogoId: row.CategoriaPuestoCatalogoId ?? null,
+      catalogoActivo: row.CatalogoActivo === null || row.CatalogoActivo === undefined
+        ? null
+        : row.CatalogoActivo === 1 || row.CatalogoActivo === true
     };
   }
 
@@ -36,25 +67,9 @@ export class CategoriaPuestoOrgRepository implements ICategoriaPuestoOrgReposito
     const result = await this.mssqlPool.request()
       .input('categoriaPuestoOrgId', sql.BigInt, categoriaPuestoOrgId)
       .query(`
-        SELECT
-          CategoriaPuestoOrgId,
-          Nivel,
-          Org0,
-          Org1,
-          Org2,
-          Org3,
-          Categoria,
-          NombreCategoria,
-          IngresoBrutoMensual,
-          VigenciaInicio,
-          VigenciaFin,
-          BaseConfianza,
-          Porcentaje,
-          Sindicalizado,
-          DiasAguinaldo,
-          DiasAguinaldoSindicalizado
-        FROM afi.CategoriaPuestoOrg
-        WHERE CategoriaPuestoOrgId = @categoriaPuestoOrgId
+        SELECT ${COLUMNS}
+        ${FROM}
+        WHERE c.CategoriaPuestoOrgId = @categoriaPuestoOrgId
       `);
 
     if (result.recordset.length === 0) return undefined;
@@ -63,61 +78,71 @@ export class CategoriaPuestoOrgRepository implements ICategoriaPuestoOrgReposito
 
   async findAll(filters: ListCategoriaPuestoOrgFilters = {}): Promise<CategoriaPuestoOrg[]> {
     let query = `
-      SELECT
-        CategoriaPuestoOrgId,
-        Nivel,
-        Org0,
-        Org1,
-        Org2,
-        Org3,
-        Categoria,
-        NombreCategoria,
-        IngresoBrutoMensual,
-        VigenciaInicio,
-        VigenciaFin,
-        BaseConfianza,
-        Porcentaje,
-        Sindicalizado,
-        DiasAguinaldo,
-        DiasAguinaldoSindicalizado
-      FROM afi.CategoriaPuestoOrg
+      SELECT ${COLUMNS}
+      ${FROM}
       WHERE 1=1
     `;
     const request = this.mssqlPool.request();
 
     if (filters.nivel !== undefined) {
-      query += ' AND Nivel = @nivel';
+      query += ' AND c.Nivel = @nivel';
       request.input('nivel', sql.TinyInt, filters.nivel);
     }
     if (filters.org0) {
-      query += ' AND Org0 = @org0';
+      query += ' AND c.Org0 = @org0';
       request.input('org0', sql.Char(2), filters.org0);
     }
     if (filters.org1) {
-      query += ' AND Org1 = @org1';
+      query += ' AND c.Org1 = @org1';
       request.input('org1', sql.Char(2), filters.org1);
     }
     if (filters.org2) {
-      query += ' AND Org2 = @org2';
+      query += ' AND c.Org2 = @org2';
       request.input('org2', sql.Char(2), filters.org2);
     }
     if (filters.org3) {
-      query += ' AND Org3 = @org3';
+      query += ' AND c.Org3 = @org3';
       request.input('org3', sql.Char(2), filters.org3);
     }
     if (filters.vigenciaInicio) {
-      query += ' AND VigenciaInicio = @vigenciaInicio';
+      query += ' AND c.VigenciaInicio = @vigenciaInicio';
       request.input('vigenciaInicio', sql.DateTime2, filters.vigenciaInicio);
     }
     if (filters.categoria) {
-      query += ' AND Categoria = @categoria';
+      query += ' AND c.Categoria = @categoria';
       request.input('categoria', sql.NVarChar(200), filters.categoria);
     }
 
-    query += ' ORDER BY Nivel, Org0, Org1, Org2, Org3, VigenciaInicio DESC, Categoria';
+    query += ' ORDER BY c.Nivel, c.Org0, c.Org1, c.Org2, c.Org3, c.VigenciaInicio DESC, c.Categoria';
 
     const result = await request.query(query);
     return result.recordset.map(this.mapRowToCategoriaPuestoOrg);
+  }
+
+  async contarReferencias(categoriaPuestoOrgId: number): Promise<{
+    afiliadoOrg: number;
+    historico: number;
+    movimientoLaboralDetalle: number;
+  }> {
+    const result = await this.mssqlPool.request()
+      .input('categoriaPuestoOrgId', sql.BigInt, categoriaPuestoOrgId)
+      .query(`
+        SELECT
+          (SELECT COUNT(*) FROM afi.AfiliadoOrg ao WHERE ao.CategoriaPuestoOrgId = @categoriaPuestoOrgId) AS afiliadoOrg,
+          (SELECT COUNT(*) FROM afi.AfiliadoOrgCategoriaHistorico h
+            WHERE h.CategoriaPuestoOrgIdNuevo = @categoriaPuestoOrgId
+               OR h.CategoriaPuestoOrgIdAnterior = @categoriaPuestoOrgId) AS historico,
+          (SELECT COUNT(*) FROM afi.MovimientoLaboralDetalle mld
+            WHERE mld.CategoriaPuestoOrgIdNuevo = @categoriaPuestoOrgId
+               OR mld.CategoriaPuestoOrgIdAnterior = @categoriaPuestoOrgId) AS movimientoLaboralDetalle
+      `);
+
+    const row = result.recordset[0];
+    return {
+      afiliadoOrg: Number(row.afiliadoOrg ?? 0),
+      historico: Number(row.historico ?? 0),
+      movimientoLaboralDetalle: Number(row.movimientoLaboralDetalle ?? 0)
+    };
   }
 
   async create(data: CreateCategoriaPuestoOrgData): Promise<CategoriaPuestoOrg> {
@@ -129,7 +154,7 @@ export class CategoriaPuestoOrgRepository implements ICategoriaPuestoOrgReposito
       .input('org3', sql.Char(2), data.org3 ?? null)
       .input('categoria', sql.NVarChar(200), data.categoria)
       .input('nombreCategoria', sql.NVarChar(200), data.nombreCategoria)
-      .input('ingresoBrutoMensual', sql.Decimal(12, 2), data.ingresoBrutoMensual)
+      .input('ingresoBrutoMensual', sql.Decimal(18, 2), data.ingresoBrutoMensual)
       .input('vigenciaInicio', sql.DateTime2, data.vigenciaInicio)
       .input('vigenciaFin', sql.DateTime2, data.vigenciaFin ?? null)
       .input('baseConfianza', sql.NVarChar(1), data.baseConfianza ?? null)
@@ -138,48 +163,46 @@ export class CategoriaPuestoOrgRepository implements ICategoriaPuestoOrgReposito
       .input('diasAguinaldo', sql.SmallInt, data.diasAguinaldo ?? null)
       .input('diasAguinaldoSindicalizado', sql.SmallInt, data.diasAguinaldoSindicalizado ?? null)
       .query(`
+        DECLARE @inserted TABLE (CategoriaPuestoOrgId BIGINT);
+
         INSERT INTO afi.CategoriaPuestoOrg (
           Nivel, Org0, Org1, Org2, Org3, Categoria, NombreCategoria,
           IngresoBrutoMensual, VigenciaInicio, VigenciaFin,
           BaseConfianza, Porcentaje, Sindicalizado, DiasAguinaldo, DiasAguinaldoSindicalizado
         )
-        OUTPUT
-          INSERTED.CategoriaPuestoOrgId,
-          INSERTED.Nivel,
-          INSERTED.Org0,
-          INSERTED.Org1,
-          INSERTED.Org2,
-          INSERTED.Org3,
-          INSERTED.Categoria,
-          INSERTED.NombreCategoria,
-          INSERTED.IngresoBrutoMensual,
-          INSERTED.VigenciaInicio,
-          INSERTED.VigenciaFin,
-          INSERTED.BaseConfianza,
-          INSERTED.Porcentaje,
-          INSERTED.Sindicalizado,
-          INSERTED.DiasAguinaldo,
-          INSERTED.DiasAguinaldoSindicalizado
+        OUTPUT INSERTED.CategoriaPuestoOrgId INTO @inserted (CategoriaPuestoOrgId)
         VALUES (
           @nivel, @org0, @org1, @org2, @org3, @categoria, @nombreCategoria,
           @ingresoBrutoMensual, @vigenciaInicio, @vigenciaFin,
           @baseConfianza, @porcentaje, @sindicalizado, @diasAguinaldo, @diasAguinaldoSindicalizado
-        )
+        );
+
+        SELECT ${COLUMNS}
+        ${FROM}
+        INNER JOIN @inserted i ON i.CategoriaPuestoOrgId = c.CategoriaPuestoOrgId;
       `);
 
     return this.mapRowToCategoriaPuestoOrg(result.recordset[0]);
   }
 
   async update(data: UpdateCategoriaPuestoOrgData): Promise<CategoriaPuestoOrg> {
+    const existing = await this.findById(data.categoriaPuestoOrgId);
+    if (!existing) {
+      throw new CategoriaPuestoOrgNotFoundError(data.categoriaPuestoOrgId);
+    }
+    const esVersionada = existing.categoriaPuestoCatalogoId !== null;
+
     const sets: string[] = [];
-    const request = this.mssqlPool.request().input('categoriaPuestoOrgId', sql.BigInt, data.categoriaPuestoOrgId);
+    const request = this.mssqlPool.request()
+      .input('categoriaPuestoOrgId', sql.BigInt, data.categoriaPuestoOrgId)
+      .input('esVersionada', sql.Bit, esVersionada ? 1 : 0);
 
     if (data.nombreCategoria !== undefined) {
       request.input('nombreCategoria', sql.NVarChar(200), data.nombreCategoria);
       sets.push('NombreCategoria = @nombreCategoria');
     }
     if (data.ingresoBrutoMensual !== undefined) {
-      request.input('ingresoBrutoMensual', sql.Decimal(12, 2), data.ingresoBrutoMensual);
+      request.input('ingresoBrutoMensual', sql.Decimal(18, 2), data.ingresoBrutoMensual);
       sets.push('IngresoBrutoMensual = @ingresoBrutoMensual');
     }
     if (data.vigenciaFin !== undefined) {
@@ -211,30 +234,25 @@ export class CategoriaPuestoOrgRepository implements ICategoriaPuestoOrgReposito
       throw new InvalidCategoriaPuestoOrgDataError('body', 'Debe proporcionar al menos un campo para actualizar');
     }
 
-    const updateQuery = `
-      UPDATE afi.CategoriaPuestoOrg
-      SET ${sets.join(', ')}
-      OUTPUT
-        INSERTED.CategoriaPuestoOrgId,
-        INSERTED.Nivel,
-        INSERTED.Org0,
-        INSERTED.Org1,
-        INSERTED.Org2,
-        INSERTED.Org3,
-        INSERTED.Categoria,
-        INSERTED.NombreCategoria,
-        INSERTED.IngresoBrutoMensual,
-        INSERTED.VigenciaInicio,
-        INSERTED.VigenciaFin,
-        INSERTED.BaseConfianza,
-        INSERTED.Porcentaje,
-        INSERTED.Sindicalizado,
-        INSERTED.DiasAguinaldo,
-        INSERTED.DiasAguinaldoSindicalizado
-      WHERE CategoriaPuestoOrgId = @categoriaPuestoOrgId
-    `;
+    // La tabla tiene triggers: sin OUTPUT directo. Para categorias versionadas el
+    // trigger exige contexto autorizado; se limpia al inicio (residuo de pool) y
+    // al final del batch. Riesgo residual documentado en el plan del modulo.
+    const result = await request.query(`
+      EXEC sys.sp_set_session_context @key = N'CategoriaPuestoAllowUpdate', @value = NULL;
+      IF @esVersionada = 1
+        EXEC sys.sp_set_session_context @key = N'CategoriaPuestoAllowUpdate', @value = 1;
 
-    const result = await request.query(updateQuery);
+      UPDATE c
+      SET ${sets.join(', ')}
+      FROM afi.CategoriaPuestoOrg c
+      WHERE c.CategoriaPuestoOrgId = @categoriaPuestoOrgId;
+
+      EXEC sys.sp_set_session_context @key = N'CategoriaPuestoAllowUpdate', @value = NULL;
+
+      SELECT ${COLUMNS}
+      ${FROM}
+      WHERE c.CategoriaPuestoOrgId = @categoriaPuestoOrgId;
+    `);
 
     if (result.recordset.length === 0) {
       throw new CategoriaPuestoOrgNotFoundError(data.categoriaPuestoOrgId);
@@ -248,14 +266,15 @@ export class CategoriaPuestoOrgRepository implements ICategoriaPuestoOrgReposito
       .input('categoriaPuestoOrgId', sql.BigInt, categoriaPuestoOrgId)
       .query(`
         DELETE FROM afi.CategoriaPuestoOrg
-        OUTPUT DELETED.CategoriaPuestoOrgId
-        WHERE CategoriaPuestoOrgId = @categoriaPuestoOrgId
+        WHERE CategoriaPuestoOrgId = @categoriaPuestoOrgId;
+        SELECT @@ROWCOUNT AS eliminados;
       `);
 
-    if (result.recordset.length === 0) {
+    const eliminados = Number(result.recordset[0]?.eliminados ?? 0);
+    if (eliminados === 0) {
       throw new CategoriaPuestoOrgNotFoundError(categoriaPuestoOrgId);
     }
 
-    return result.recordset[0].CategoriaPuestoOrgId;
+    return categoriaPuestoOrgId;
   }
 }

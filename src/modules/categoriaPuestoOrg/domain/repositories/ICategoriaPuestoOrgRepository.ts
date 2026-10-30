@@ -6,4 +6,9 @@ export interface ICategoriaPuestoOrgRepository {
   create(data: CreateCategoriaPuestoOrgData): Promise<CategoriaPuestoOrg>;
   update(data: UpdateCategoriaPuestoOrgData): Promise<CategoriaPuestoOrg>;
   delete(categoriaPuestoOrgId: number): Promise<number>;
+  contarReferencias(categoriaPuestoOrgId: number): Promise<{
+    afiliadoOrg: number;
+    historico: number;
+    movimientoLaboralDetalle: number;
+  }>;
 }

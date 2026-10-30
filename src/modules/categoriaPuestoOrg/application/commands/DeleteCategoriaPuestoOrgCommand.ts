@@ -4,6 +4,7 @@ import {
   CategoriaPuestoOrgNotFoundError,
   InvalidCategoriaPuestoOrgDataError,
   CategoriaPuestoOrgInUseError,
+  CategoriaPuestoOrgVersionedError,
   CategoriaPuestoOrgDeletionError
 } from '../../domain/errors.js';
 import pino from 'pino';
@@ -35,8 +36,21 @@ export class DeleteCategoriaPuestoOrgCommand {
         throw new CategoriaPuestoOrgNotFoundError(data.categoriaPuestoOrgId);
       }
 
-      // Verificar si está siendo utilizada (esto dependería de las reglas de negocio)
-      // Por ahora, asumimos que se puede eliminar si existe
+      // Categorías versionadas nunca se borran: se retiran en una nueva versión
+      if (existing.categoriaPuestoCatalogoId !== null) {
+        logger.warn({ ...logContext }, 'Intento de eliminar categoría versionada');
+        throw new CategoriaPuestoOrgVersionedError(data.categoriaPuestoOrgId, {
+          categoria: existing.categoria,
+          catalogoActivo: existing.catalogoActivo
+        });
+      }
+
+      // Borrado físico solo si no existe ninguna referencia
+      const referencias = await this.categoriaPuestoOrgRepo.contarReferencias(data.categoriaPuestoOrgId);
+      if (referencias.afiliadoOrg > 0 || referencias.historico > 0 || referencias.movimientoLaboralDetalle > 0) {
+        logger.warn({ ...logContext, referencias }, 'Categoría con referencias, borrado bloqueado');
+        throw new CategoriaPuestoOrgInUseError(data.categoriaPuestoOrgId, { referencias });
+      }
 
       const result = await this.categoriaPuestoOrgRepo.delete(data.categoriaPuestoOrgId);
 
@@ -52,7 +66,8 @@ export class DeleteCategoriaPuestoOrgCommand {
     } catch (error: any) {
       if (error instanceof CategoriaPuestoOrgNotFoundError ||
           error instanceof InvalidCategoriaPuestoOrgDataError ||
-          error instanceof CategoriaPuestoOrgInUseError) {
+          error instanceof CategoriaPuestoOrgInUseError ||
+          error instanceof CategoriaPuestoOrgVersionedError) {
         throw error;
       }
 

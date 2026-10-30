@@ -270,7 +270,9 @@ export default async function categoriaPuestoOrgRoutes(app: FastifyInstance) {
                 porcentaje: { type: 'number', nullable: true, description: 'Porcentaje (0-100). Opcional', example: null },
                 sindicalizado: { type: 'boolean', nullable: true, description: 'Indica si el puesto es sindicalizado', example: false },
                 diasAguinaldo: { type: 'number', nullable: true, description: 'Días de aguinaldo de referencia', example: 40 },
-                diasAguinaldoSindicalizado: { type: 'number', nullable: true, description: 'Días de aguinaldo para puesto sindicalizado', example: 45 }
+                diasAguinaldoSindicalizado: { type: 'number', nullable: true, description: 'Días de aguinaldo para puesto sindicalizado', example: 45 },
+                categoriaPuestoCatalogoId: { type: 'number', nullable: true, description: 'ID del catálogo versionado (null = legacy)' },
+                catalogoActivo: { type: 'boolean', nullable: true, description: 'Si el catálogo de la categoría está activo' }
               }
             }
           }
@@ -463,8 +465,10 @@ export default async function categoriaPuestoOrgRoutes(app: FastifyInstance) {
                   porcentaje: { type: 'number', nullable: true, description: 'Porcentaje (0-100). Opcional', example: null },
                   sindicalizado: { type: 'boolean', nullable: true, description: 'Indica si el puesto es sindicalizado', example: false },
                   diasAguinaldo: { type: 'number', nullable: true, description: 'Días de aguinaldo de referencia', example: 40 },
-                  diasAguinaldoSindicalizado: { type: 'number', nullable: true, description: 'Días de aguinaldo para puesto sindicalizado', example: 45 }
-              }
+                  diasAguinaldoSindicalizado: { type: 'number', nullable: true, description: 'Días de aguinaldo para puesto sindicalizado', example: 45 },
+                  categoriaPuestoCatalogoId: { type: 'number', nullable: true, description: 'ID del catálogo versionado (null = legacy)' },
+                  catalogoActivo: { type: 'boolean', nullable: true, description: 'Si el catálogo de la categoría está activo' }
+                }
             }
           }
         },

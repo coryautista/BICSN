@@ -19,6 +19,8 @@ export interface CategoriaPuestoOrg {
   sindicalizado: boolean | null;
   diasAguinaldo: number | null;
   diasAguinaldoSindicalizado: number | null;
+  categoriaPuestoCatalogoId?: number | null;
+  catalogoActivo?: boolean | null;
 }
 
 export interface CreateCategoriaPuestoOrgData {
