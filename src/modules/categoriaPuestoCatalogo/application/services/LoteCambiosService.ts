@@ -1,4 +1,4 @@
-import { connectDatabase, closeDatabaseConnection, sql } from '../../../../db/mssql.js';
+import { connectDatabase, sql } from '../../../../db/mssql.js';
 import { executeTechnicalQuery } from '../../../../db/firebird.js';
 import { CatalogoPuestoRepository } from '../../infrastructure/persistence/CatalogoPuestoRepository.js';
 import {
@@ -37,28 +37,23 @@ export class LoteCambiosService {
     }
 
     const pool = await connectDatabase();
-    let afiliaciones: any[];
-    try {
-      const result = await pool.request()
-        .input('id', sql.BigInt, catalogoId)
-        .query(`
-          SELECT
-            ao.id AS AfiliadoOrgId, ao.afiliadoId, ao.interno, ao.folio,
-            ao.sueldo AS SueldoActual, ao.porcentaje AS PorcentajeActual, ao.bc AS BcActual,
-            a.curp, a.rfc,
-            LTRIM(RTRIM(CONCAT(a.nombre, ' ', a.apellidoPaterno, ' ', a.apellidoMaterno))) AS Nombre,
-            cp.CategoriaPuestoOrgId, cp.Categoria, cp.NombreCategoria,
-            cp.IngresoBrutoMensual, cp.Porcentaje AS CatPorcentaje, cp.BaseConfianza
-          FROM afi.AfiliadoOrg ao
-          INNER JOIN afi.Afiliado a ON a.id = ao.afiliadoId
-          INNER JOIN afi.CategoriaPuestoOrg cp ON cp.CategoriaPuestoOrgId = ao.CategoriaPuestoOrgId
-          WHERE cp.CategoriaPuestoCatalogoId = @id AND ao.activo = 1
-          ORDER BY cp.Categoria, ao.interno
-        `);
-      afiliaciones = result.recordset;
-    } finally {
-      await closeDatabaseConnection();
-    }
+    const result = await pool.request()
+      .input('id', sql.BigInt, catalogoId)
+      .query(`
+        SELECT
+          ao.id AS AfiliadoOrgId, ao.afiliadoId, ao.interno, ao.folio,
+          ao.sueldo AS SueldoActual, ao.porcentaje AS PorcentajeActual, ao.bc AS BcActual,
+          a.curp, a.rfc,
+          LTRIM(RTRIM(CONCAT(a.nombre, ' ', a.apellidoPaterno, ' ', a.apellidoMaterno))) AS Nombre,
+          cp.CategoriaPuestoOrgId, cp.Categoria, cp.NombreCategoria,
+          cp.IngresoBrutoMensual, cp.Porcentaje AS CatPorcentaje, cp.BaseConfianza
+        FROM afi.AfiliadoOrg ao
+        INNER JOIN afi.Afiliado a ON a.id = ao.afiliadoId
+        INNER JOIN afi.CategoriaPuestoOrg cp ON cp.CategoriaPuestoOrgId = ao.CategoriaPuestoOrgId
+        WHERE cp.CategoriaPuestoCatalogoId = @id AND ao.activo = 1
+        ORDER BY cp.Categoria, ao.interno
+      `);
+    const afiliaciones = result.recordset;
 
     if (afiliaciones.length === 0) return [];
 
@@ -369,8 +364,6 @@ export class LoteCambiosService {
       throw new CatalogoPuestoConflictError(`Error al aplicar el lote: ${error.message}`, {
         originalError: error.message,
       });
-    } finally {
-      await closeDatabaseConnection();
     }
   }
 

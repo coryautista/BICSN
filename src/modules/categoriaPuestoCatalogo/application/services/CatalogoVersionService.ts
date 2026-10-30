@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { connectDatabase, closeDatabaseConnection, sql } from '../../../../db/mssql.js';
+import { connectDatabase, sql } from '../../../../db/mssql.js';
 import { CatalogoPuestoRepository } from '../../infrastructure/persistence/CatalogoPuestoRepository.js';
 import {
   CatalogoPuestoConflictError,
@@ -138,19 +138,14 @@ export class CatalogoVersionService {
     }
 
     const pool = await connectDatabase();
-    let numeroVersion = 1;
-    try {
-      numeroVersion = await this.catalogoPuestoRepo.siguienteNumeroVersion(
-        pool,
-        origen.org0,
-        origen.org1,
-        origen.org2,
-        origen.org3,
-        input.anioVigencia,
-      );
-    } finally {
-      await closeDatabaseConnection();
-    }
+    const numeroVersion = await this.catalogoPuestoRepo.siguienteNumeroVersion(
+      pool,
+      origen.org0,
+      origen.org1,
+      origen.org2,
+      origen.org3,
+      input.anioVigencia,
+    );
 
     const vigenciaInicio = new Date(`${input.vigenciaInicio}T00:00:00Z`);
     const vigenciaFinPrevia = new Date(vigenciaInicio.getTime() - 24 * 60 * 60 * 1000);
@@ -513,8 +508,6 @@ export class CatalogoVersionService {
         `Error al activar la version: ${error.message}`,
         { originalError: error.message },
       );
-    } finally {
-      await closeDatabaseConnection();
     }
   }
 }
