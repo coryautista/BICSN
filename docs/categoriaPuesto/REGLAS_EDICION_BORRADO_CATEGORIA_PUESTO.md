@@ -153,6 +153,22 @@ Categoría legacy `6` (“10 A OFICIAL”, 04/24, sin catálogo y sin referencia
 | Categorías con nombre de prueba | 0 |
 | Históricos con motivo de prueba | 0 |
 
+### Publicación del Front Administrador y E2E de cadena completa
+
+| Prueba | Resultado |
+|---|---|
+| Publicación (`generar-deploy-rar.bat calidad`) | `iss-f-administrador-dev` en puerto host 3001 |
+| Rutas `/`, `/categoria-puesto`, `/categoria-puesto/asignaciones`, `/api/health` | 200 |
+| Build publicado contiene el módulo nuevo | Sí (chunk con `Aplicar el sueldo de la categoría` y `/asignaciones/*`) |
+| Front → proxy → API → SQL/Firebird con token admin | `buscar-afiliados` 200 con datos reales; `relacion-actual` 200 `CONSISTENTE`; `categoria-puesto-org` 200 |
+
+**Incidencia detectada y corregida**: el schema de respuesta del **listado** de
+categorías no incluía `categoriaPuestoCatalogoId` ni `catalogoActivo` (solo el
+detalle), por lo que la columna “Origen” y el botón Eliminar deshabilitado no se
+aplicaban en el listado. Corregido y redesplegado
+(`BICSN-calidad-20261030T055515Z.tar.gz`); verificación posterior: 22/22
+categorías de `04/A2` con catálogo.
+
 ## 7. Observación sobre Firebird y la concatenación de textos
 
 Al construir la búsqueda por nombre se detectó que `CONTAINING` sobre una
