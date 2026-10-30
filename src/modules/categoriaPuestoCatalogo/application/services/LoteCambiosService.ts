@@ -40,8 +40,8 @@ export class LoteCambiosService {
     const result = await pool.request()
       .input('id', sql.BigInt, catalogoId)
       .query(`
-        SELECT
-          ao.id AS AfiliadoOrgId, ao.afiliadoId, ao.interno, ao.folio,
+          SELECT
+            ao.id AS AfiliadoOrgId, ao.afiliadoId, ao.interno, a.folio,
           ao.sueldo AS SueldoActual, ao.porcentaje AS PorcentajeActual, ao.bc AS BcActual,
           a.curp, a.rfc,
           LTRIM(RTRIM(CONCAT(a.nombre, ' ', a.apellidoPaterno, ' ', a.apellidoMaterno))) AS Nombre,
