@@ -158,12 +158,35 @@ La ruta queda cubierta por el middleware existente de rutas protegidas
 | Snapshot `MovimientoLaboralDetalle` | Insertado con subtipo `CATEGORIA_SUELDO` |
 | Rollback | Sin residuos: `MovimientoLaboralDetalle` = 0 y el histórico sin incremento |
 | Resolución DI (scope) | Las 5 dependencias del módulo resuelven |
-| Despliegue a Calidad | `CALIDAD_ONLY_DEPLOY_OK` (artefacto `BICSN-calidad-20261030T051353Z.tar.gz`), Producción sin cambios |
+| Despliegue a Calidad | `CALIDAD_ONLY_DEPLOY_OK` (artefacto `BICSN-calidad-20261030T052538Z.tar.gz`), Producción sin cambios |
 | Salud post-deploy | `/health/detailed` 200; `mssql`, `firebird`, `dependencies` y `qna_legacy_dual_write` OK |
 | Rutas nuevas | `/v1/asignaciones/afiliados`, `/v1/asignaciones/relacion-actual` respondiendo (401 sin token, igual que el resto de rutas protegidas) |
 
-Las validaciones de escritura se ejecutaron dentro de una transacción con
-`ROLLBACK`, por lo que **no** quedó rastro de prueba en Calidad.
+### Validación E2E por HTTP (token admin firmado con el secreto local, sin escribir en la BD)
+
+| Caso | Resultado |
+|---|---|
+| `GET /asignaciones/afiliados?org0=04&org1=A2&q=70134` | 200 — 1 afiliado (CURP, RFC, nombre, sueldo, %, BC) |
+| `GET /asignaciones/relacion-actual?interno=70134&org0=04&org1=A2` | 200 — `CONSISTENTE`, Firebird 18757.85/60/C, 22 categorías disponibles, sin diferencias |
+| `POST /asignaciones/asignar` con motivo corto | 400 `FST_ERR_VALIDATION` |
+| `POST /asignaciones/asignar` con fecha fuera de la quincena | 400 `ASIGNACION_INVALID_DATA` |
+| `POST /asignaciones/asignar` con categoría de otra orgánica | 409 `ASIGNACION_CONFLICT` |
+| `GET /asignaciones/afiliados` sin rol admin | 403 `FORBIDDEN` |
+
+### Incidencias detectadas y corregidas por la E2E
+
+1. **Errores de validación como 500**: `parsePeriodoMovimiento` y
+   `validarFechaMovimientoPeriodo` se ejecutaban fuera del `try` del comando, por lo
+   que `MOVIMIENTO_FECHA_FUERA_QUINCENA` terminaba como error interno. Ahora se
+   traducen a `AsignacionValidationError` (400).
+2. **Origen de `fail()` invertido**: la firma es `fail(mensaje, codigo)` y los
+   handlers de `categoriaPuestoOrg` y `asignaciones` llamaban `fail(codigo, mensaje)`,
+   de modo que el front recibía el código en el campo `message` y el mensaje real en
+   `code`. Se corrigió en ambos handlers para que la UI muestre el texto real.
+3. **Trampa de la quincena**: la política de backend mapea quincenas impares al 1-15
+   del mes y pares al 16-fin (octubre = 19 y 20). El front ahora **calcula el
+   periodo QQAA a partir de la fecha del movimiento** con la misma regla, para
+   evitar el rechazo por fecha fuera de quincena.
 
 ### Incidencia durante el despliegue
 
