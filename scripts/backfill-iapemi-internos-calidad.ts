@@ -11,6 +11,12 @@ import { executeTechnicalQuery } from '../src/db/firebird.js';
  *   npm run preview:backfill:iapemi-internos:calidad
  *   npm run apply:backfill:iapemi-internos:calidad -- --motivo="<motivo>"
  *
+ * Nota: en PowerShell el forwarding de `npm run ... -- --motivo=` puede no llegar al
+ * script; en ese caso usar la variable de entorno BACKFILL_MOTIVO o invocar el
+ * script directo:
+ *   $env:BACKFILL_MOTIVO='<motivo>'; npm run apply:backfill:iapemi-internos:calidad
+ *   npx tsx scripts/backfill-iapemi-internos-calidad.ts --execute --confirm-quality=SII-ISSSSPEA --motivo="<motivo>"
+ *
  * Spec: docs/afiliado/ESPECIFICACION_BACKFILL_INTERNOS_IAPEMI.md
  */
 
@@ -22,7 +28,10 @@ const MOTIVO_DEFAULT = 'BACKFILL_INTERNOS_IAPEMI_2026';
 const args = process.argv.slice(2);
 const execute = args.includes('--execute');
 const confirmQuality = args.find((a) => a.startsWith('--confirm-quality='))?.split('=')[1];
-const motivo = args.find((a) => a.startsWith('--motivo='))?.split('=')[1] ?? MOTIVO_DEFAULT;
+const motivo =
+  args.find((a) => a.startsWith('--motivo='))?.split('=')[1]
+  ?? process.env.BACKFILL_MOTIVO
+  ?? MOTIVO_DEFAULT;
 
 if (execute && confirmQuality !== QUALITY.sqlDatabase) {
   console.error(`CONFIRMACION_REQUERIDA: --confirm-quality=${QUALITY.sqlDatabase}`);

@@ -70,19 +70,53 @@ motivo de la ejecución.
 
 ## 5. Rollback
 
+El motivo registrado en la ejecución fue `BACKFILL_INTERNOS_IAPEMI_2026`
+(27 filas en `dbo.BackupAfiliadoOrgInterno`, `InternoPrevioOrg`/`InternoPrevioAfil`
+en `NULL` porque todas las filas venían sin interno).
+
 ```sql
 UPDATE ao
 SET interno = b.InternoPrevioOrg
 FROM afi.AfiliadoOrg ao
 INNER JOIN dbo.BackupAfiliadoOrgInterno b ON b.AfiliadoOrgId = ao.id
-WHERE b.Motivo = '<motivo de la ejecución>';
+WHERE b.Motivo = 'BACKFILL_INTERNOS_IAPEMI_2026';
 
 UPDATE a
 SET interno = b.InternoPrevioAfil
 FROM afi.Afiliado a
 INNER JOIN dbo.BackupAfiliadoOrgInterno b ON b.AfiliadoId = a.id
-WHERE b.Motivo = '<motivo de la ejecución>';
+WHERE b.Motivo = 'BACKFILL_INTERNOS_IAPEMI_2026';
 ```
+
+## 5.1 Bitácora de ejecución (2026-10-30, Calidad)
+
+| Paso | Resultado |
+|---|---|
+| Preview | 29 filas sin interno en `04/A2`; 27 aplicables; 2 sin coincidencia (`77`, `87`); 0 bloqueantes; 2 advertencias (`79` y `80` sin `ORG_PERSONAL` activo en `04/A2`) |
+| Respaldo | 27 filas en `dbo.BackupAfiliadoOrgInterno` (motivo `BACKFILL_INTERNOS_IAPEMI_2026`) |
+| Actualización | `afi.AfiliadoOrg`: 27 filas · `afi.Afiliado`: 27 filas (todas con `interno` previo `NULL`) |
+| Marcador | `BACKFILL_IAPEMI_INTERNOS_APPLIED_OK` |
+| Post-verificación | pendientes = 2 (`77`, `87`); con interno = 28; respaldo = 27 |
+| Integridad | `afi.CategoriaPuestoOrg` 103, `afi.AfiliadoOrgCategoriaHistorico` 148, `afi.Movimiento` 29, `afi.MovimientoLaboralDetalle` 0 (sin cambios) |
+| Firebird | Sin escrituras (solo lectura de `PERSONAL` y `ORG_PERSONAL`) |
+| E2E `87824` (fila 72) | 200 · `afiliadoOrg=72` · categoría `30 D` (40110) · `CONSISTENTE` · Firebird 11720.11/70/B |
+| E2E `70134` (colisión 74/328) | 200 · `afiliadoOrg=74` · categoría `85 C` (40106) · `CONSISTENTE` |
+| E2E búsqueda por nombre | 200 con el afiliado (interno 70134, CURP, RFC, sueldo, %, BC) |
+| E2E interno inexistente | 404 `ASIGNACION_NOT_FOUND` |
+
+### Incidencias durante la ejecución
+
+1. **Acumulación de parámetros**: la primera versión reutilizaba el mismo
+   `Request` del pool para insertar las 27 filas de respaldo, lo que producía
+   `The parameter name motivo has already been declared` y la reversión de la
+   transacción (sin escrituras). Corregido creando un `Request` por fila.
+2. **`--motivo` no reenviado por npm en PowerShell**: el motivo quedó con el valor
+   por defecto. Se documentó la invocación alternativa (`BACKFILL_MOTIVO` o
+   `npx tsx` directo) y el motivo efectivo quedó registrado en el respaldo.
+3. **Resolución ambigua por colisión 74/328**: se ajustó la resolución para
+   priorizar la fila **con categoría asignada** (afiliación base) sobre las
+   capturas de movimiento, en `AsignacionesRepository.findRelacionActiva` y en
+   `AfiliadoOrgRepository.findActivoByInterno`.
 
 ## 6. Verificación (criterios de aceptación)
 
