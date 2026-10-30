@@ -103,6 +103,11 @@ import { GetCategoriaPuestoOrgByIdQuery } from '../modules/categoriaPuestoOrg/ap
 import { CreateCategoriaPuestoOrgCommand } from '../modules/categoriaPuestoOrg/application/commands/CreateCategoriaPuestoOrgCommand.js';
 import { UpdateCategoriaPuestoOrgCommand } from '../modules/categoriaPuestoOrg/application/commands/UpdateCategoriaPuestoOrgCommand.js';
 import { DeleteCategoriaPuestoOrgCommand } from '../modules/categoriaPuestoOrg/application/commands/DeleteCategoriaPuestoOrgCommand.js';
+import { AsignacionesRepository } from '../modules/asignaciones/infrastructure/persistence/AsignacionesRepository.js';
+import { AsignacionesFirebirdService } from '../modules/asignaciones/infrastructure/firebird/AsignacionesFirebirdService.js';
+import { BuscarAfiliadosAsignacionQuery } from '../modules/asignaciones/application/queries/BuscarAfiliadosAsignacionQuery.js';
+import { GetRelacionActualAsignacionQuery } from '../modules/asignaciones/application/queries/GetRelacionActualAsignacionQuery.js';
+import { AsignarCategoriaCommand } from '../modules/asignaciones/application/commands/AsignarCategoriaCommand.js';
 
 // Calles Module
 import { CalleRepository } from '../modules/calles/infrastructure/persistence/CalleRepository.js';
@@ -735,6 +740,21 @@ container.register({
   createCategoriaPuestoOrgCommand: asClass(CreateCategoriaPuestoOrgCommand).scoped(),
   updateCategoriaPuestoOrgCommand: asClass(UpdateCategoriaPuestoOrgCommand).scoped(),
   deleteCategoriaPuestoOrgCommand: asClass(DeleteCategoriaPuestoOrgCommand).scoped(),
+
+  // ============================================================================
+  // ASIGNACIONES MODULE (asignación de puesto a afiliado)
+  // ============================================================================
+
+  // Infrastructure (Scoped)
+  asignacionesRepo: asClass(AsignacionesRepository).scoped(),
+  asignacionesFirebirdService: asClass(AsignacionesFirebirdService).scoped(),
+
+  // Queries (Scoped)
+  buscarAfiliadosAsignacionQuery: asClass(BuscarAfiliadosAsignacionQuery).scoped(),
+  getRelacionActualAsignacionQuery: asClass(GetRelacionActualAsignacionQuery).scoped(),
+
+  // Commands (Scoped)
+  asignarCategoriaCommand: asClass(AsignarCategoriaCommand).scoped(),
   
   // ============================================================================
   // CALLES MODULE

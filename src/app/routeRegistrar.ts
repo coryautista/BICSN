@@ -38,6 +38,7 @@ import movimientoRoutes from '../modules/movimiento/movimiento.routes.js';
 import personalRoutes from '../modules/personal/personal.routes.js';
 import orgPersonalRoutes from '../modules/orgPersonal/orgPersonal.routes.js';
 import categoriaPuestoOrgRoutes from '../modules/categoriaPuestoOrg/categoriaPuestoOrg.routes.js';
+import asignacionesRoutes from '../modules/asignaciones/asignaciones.routes.js';
 import expedienteRoutes from '../modules/expediente/expediente.routes.js';
 import usuariosRoutes from '../modules/usuarios/usuarios.routes.js';
 import userRoleRoutes from '../modules/userRole/userRole.routes.js';
@@ -255,6 +256,12 @@ const ROUTE_CONFIGS: RouteConfig[] = [
     prefix: '/v1',
     options: { group: ROUTE_GROUPS.MODULES }
   },
+  {
+    plugin: asignacionesRoutes,
+    prefix: '/v1',
+    options: { group: ROUTE_GROUPS.MODULES }
+  },
+
   
   // Dashboard/Reporting modules
   {
