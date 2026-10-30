@@ -146,7 +146,37 @@ La ruta queda cubierta por el middleware existente de rutas protegidas
 
 ## 6. Validación ejecutada (Calidad)
 
+### Visibilidad en el menú (escritura autorizada)
+
+El menú del Administrador es dinámico (`GET /v1/menus` → `dbo.Menu`). La fila se
+creó **por la API** (no por SQL directo), que valida nombre único, padre
+existente, ausencia de ciclos y `orden ≥ 0`.
+
+| Campo | Valor |
+|---|---|
+| `id` | 35 |
+| `nombre` | Asignación de Puestos |
+| `componente` | `categoria-puesto/asignaciones` |
+| `parentId` | 14 (Catálogos) |
+| `icono` | `faUserCheck` |
+| `orden` | 26 (justo debajo de *Categoria Puesto*, orden 25) |
+| Rol | `admin` (`537E433E-F36B-1410-80A6-00A5CBF95890`) vía `auth.RoleMenu` (vínculo 321) |
+
+Verificación:
+
 | Prueba | Resultado |
+|---|---|
+| `POST /v1/menus` | 201 con la fila 35 |
+| `POST /v1/roles/{roleId}/menus` | 201 (vínculo 321) |
+| `GET /v1/menus` | 26 → 27 menús; la fila 35 presente |
+| Orden bajo *Catálogos* | `… 25:Categoria Puesto \| 26:Asignación de Puestos` |
+| `GET /v1/roles/{roleId}/menus` | 25 → 26 menús del rol |
+| Front publicado → proxy → `GET /v1/menus` | 200 con 27 menús, incluida la fila 35 |
+| Conteos en BD | `dbo.Menu` 27 (1 nuevo), `auth.RoleMenu` 45 (1 nuevo) |
+
+Rollback: `DELETE /v1/menus/35` y quitar el vínculo del rol.
+
+### Validación funcional por HTTP| Prueba | Resultado |
 |---|---|
 | Búsqueda Firebird por interno (`70134`) | 1 resultado: CURP/RFC/nombre/sueldo/%/BC |
 | Búsqueda por nombre | 5 resultados |
