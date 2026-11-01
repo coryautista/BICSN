@@ -2,13 +2,14 @@ import { executeSerializedQuery, executeSafeQuery, decodeFirebirdObject } from '
 import { IOrganica1Repository, Organica1FirebirdScope } from '../../domain/repositories/IOrganica1Repository.js';
 import { Organica1, CreateOrganica1Data, UpdateOrganica1Data } from '../../domain/entities/Organica1.js';
 import { DynamicQuery } from '../../organica1.schemas.js';
+import { decodeOrganicaDescription } from '../../../../utils/organicaDescription.js';
 
 export class Organica1Repository implements IOrganica1Repository {
   async findById(claveOrganica0: string, claveOrganica1: string, scope: Organica1FirebirdScope): Promise<Organica1 | undefined> {
     return executeSerializedQuery((db) => {
       return new Promise<Organica1 | undefined>((resolve, reject) => {
         db.query(
-        'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, DESCRIPCION, TITULAR, RFC, IMSS, INFONAVIT, BANCO_SAR, CUENTA_SAR, TIPO_EMPRESA_SAR, PCP, PH, FV, FG, DI, FECHA_REGISTRO_1, FECHA_FIN_1, USUARIO, ESTATUS, SAR FROM ORGANICA_1 WHERE CLAVE_ORGANICA_0 = ? AND CLAVE_ORGANICA_1 = ?',
+        'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION, TITULAR, RFC, IMSS, INFONAVIT, BANCO_SAR, CUENTA_SAR, TIPO_EMPRESA_SAR, PCP, PH, FV, FG, DI, FECHA_REGISTRO_1, FECHA_FIN_1, USUARIO, ESTATUS, SAR FROM ORGANICA_1 WHERE CLAVE_ORGANICA_0 = ? AND CLAVE_ORGANICA_1 = ?',
         [claveOrganica0, claveOrganica1],
         (err: any, result: any) => {
           if (err) {
@@ -24,7 +25,7 @@ export class Organica1Repository implements IOrganica1Repository {
           resolve({
             claveOrganica0: decodedRow.CLAVE_ORGANICA_0,
             claveOrganica1: decodedRow.CLAVE_ORGANICA_1,
-            descripcion: decodedRow.DESCRIPCION,
+            descripcion: decodeOrganicaDescription('ORGANICA_1', decodedRow),
             titular: decodedRow.TITULAR,
             rfc: decodedRow.RFC,
             imss: decodedRow.IMSS,
@@ -53,7 +54,7 @@ export class Organica1Repository implements IOrganica1Repository {
     return executeSerializedQuery((db) => {
       return new Promise<Organica1[]>((resolve, reject) => {
         db.query(
-        'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, DESCRIPCION, TITULAR, RFC, IMSS, INFONAVIT, BANCO_SAR, CUENTA_SAR, TIPO_EMPRESA_SAR, PCP, PH, FV, FG, DI, FECHA_REGISTRO_1, FECHA_FIN_1, USUARIO, ESTATUS, SAR FROM ORGANICA_1 ORDER BY CLAVE_ORGANICA_0, CLAVE_ORGANICA_1',
+        'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION, TITULAR, RFC, IMSS, INFONAVIT, BANCO_SAR, CUENTA_SAR, TIPO_EMPRESA_SAR, PCP, PH, FV, FG, DI, FECHA_REGISTRO_1, FECHA_FIN_1, USUARIO, ESTATUS, SAR FROM ORGANICA_1 ORDER BY CLAVE_ORGANICA_0, CLAVE_ORGANICA_1',
         [],
         (err: any, result: any) => {
           if (err) {
@@ -65,7 +66,7 @@ export class Organica1Repository implements IOrganica1Repository {
           const records = decodedResult.map((row: any) => ({
             claveOrganica0: row.CLAVE_ORGANICA_0,
             claveOrganica1: row.CLAVE_ORGANICA_1,
-            descripcion: row.DESCRIPCION,
+            descripcion: decodeOrganicaDescription('ORGANICA_1', row),
             titular: row.TITULAR,
             rfc: row.RFC,
             imss: row.IMSS,
@@ -95,7 +96,7 @@ export class Organica1Repository implements IOrganica1Repository {
     return executeSerializedQuery((db) => {
       return new Promise<Organica1[]>((resolve, reject) => {
         db.query(
-        'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, DESCRIPCION, TITULAR, RFC, IMSS, INFONAVIT, BANCO_SAR, CUENTA_SAR, TIPO_EMPRESA_SAR, PCP, PH, FV, FG, DI, FECHA_REGISTRO_1, FECHA_FIN_1, USUARIO, ESTATUS, SAR FROM ORGANICA_1 WHERE CLAVE_ORGANICA_0 = ? ORDER BY CLAVE_ORGANICA_1',
+        'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION, TITULAR, RFC, IMSS, INFONAVIT, BANCO_SAR, CUENTA_SAR, TIPO_EMPRESA_SAR, PCP, PH, FV, FG, DI, FECHA_REGISTRO_1, FECHA_FIN_1, USUARIO, ESTATUS, SAR FROM ORGANICA_1 WHERE CLAVE_ORGANICA_0 = ? ORDER BY CLAVE_ORGANICA_1',
         [claveOrganica0],
         (err: any, result: any) => {
           if (err) {
@@ -107,7 +108,7 @@ export class Organica1Repository implements IOrganica1Repository {
           const records = decodedResult.map((row: any) => ({
             claveOrganica0: row.CLAVE_ORGANICA_0,
             claveOrganica1: row.CLAVE_ORGANICA_1,
-            descripcion: row.DESCRIPCION,
+            descripcion: decodeOrganicaDescription('ORGANICA_1', row),
             titular: row.TITULAR,
             rfc: row.RFC,
             imss: row.IMSS,
@@ -349,7 +350,7 @@ export class Organica1Repository implements IOrganica1Repository {
   }
 
   async dynamicQuery(query: DynamicQuery, scope: Organica1FirebirdScope): Promise<Organica1[]> {
-    let sql = 'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, DESCRIPCION, TITULAR, RFC, IMSS, INFONAVIT, BANCO_SAR, CUENTA_SAR, TIPO_EMPRESA_SAR, PCP, PH, FV, FG, DI, FECHA_REGISTRO_1, FECHA_FIN_1, USUARIO, ESTATUS, SAR FROM ORGANICA_1';
+    let sql = 'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION, TITULAR, RFC, IMSS, INFONAVIT, BANCO_SAR, CUENTA_SAR, TIPO_EMPRESA_SAR, PCP, PH, FV, FG, DI, FECHA_REGISTRO_1, FECHA_FIN_1, USUARIO, ESTATUS, SAR FROM ORGANICA_1';
     const params: any[] = [];
     const conditions: string[] = [];
 
@@ -399,7 +400,7 @@ export class Organica1Repository implements IOrganica1Repository {
     return decodedResult.map((row: any) => ({
       claveOrganica0: row.CLAVE_ORGANICA_0,
       claveOrganica1: row.CLAVE_ORGANICA_1,
-      descripcion: row.DESCRIPCION,
+      descripcion: decodeOrganicaDescription('ORGANICA_1', row),
       titular: row.TITULAR,
       rfc: row.RFC,
       imss: row.IMSS,

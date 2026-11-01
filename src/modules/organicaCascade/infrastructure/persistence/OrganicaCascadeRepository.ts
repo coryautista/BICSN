@@ -1,6 +1,7 @@
 import { IOrganicaCascadeRepository, OrganicaCascadeFirebirdScope } from '../../domain/repositories/IOrganicaCascadeRepository.js';
 import { OrganicaChild } from '../../domain/entities/OrganicaChild.js';
 import { executeSerializedQuery, decodeFirebirdObject } from '../../../../db/firebird.js';
+import { decodeOrganicaDescription } from '../../../../utils/organicaDescription.js';
 
 export class OrganicaCascadeRepository implements IOrganicaCascadeRepository {
   async findOrganica1ByOrganica0(claveOrganica0: string, scope: OrganicaCascadeFirebirdScope): Promise<OrganicaChild[]> {
@@ -10,7 +11,7 @@ export class OrganicaCascadeRepository implements IOrganicaCascadeRepository {
         `SELECT 
           CLAVE_ORGANICA_0, 
           CLAVE_ORGANICA_1, 
-          DESCRIPCION, 
+          CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION,
           TITULAR,
           ESTATUS
         FROM ORGANICA_1 
@@ -27,7 +28,7 @@ export class OrganicaCascadeRepository implements IOrganicaCascadeRepository {
           const records = decodedResult.map((row: any) => ({
             claveOrganica0: row.CLAVE_ORGANICA_0,
             claveOrganica1: row.CLAVE_ORGANICA_1,
-            descripcion: row.DESCRIPCION,
+            descripcion: decodeOrganicaDescription('ORGANICA_1', row),
             titular: row.TITULAR,
             estatus: row.ESTATUS
           }));
@@ -46,7 +47,7 @@ export class OrganicaCascadeRepository implements IOrganicaCascadeRepository {
           CLAVE_ORGANICA_0, 
           CLAVE_ORGANICA_1, 
           CLAVE_ORGANICA_2,
-          DESCRIPCION, 
+          CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION,
           TITULAR,
           ESTATUS
         FROM ORGANICA_2 
@@ -64,7 +65,7 @@ export class OrganicaCascadeRepository implements IOrganicaCascadeRepository {
             claveOrganica0: row.CLAVE_ORGANICA_0,
             claveOrganica1: row.CLAVE_ORGANICA_1,
             claveOrganica2: row.CLAVE_ORGANICA_2,
-            descripcion: row.DESCRIPCION,
+            descripcion: decodeOrganicaDescription('ORGANICA_2', row),
             titular: row.TITULAR,
             estatus: row.ESTATUS
           }));
@@ -84,7 +85,7 @@ export class OrganicaCascadeRepository implements IOrganicaCascadeRepository {
           CLAVE_ORGANICA_1, 
           CLAVE_ORGANICA_2,
           CLAVE_ORGANICA_3,
-          DESCRIPCION, 
+          CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION,
           TITULAR,
           ESTATUS
         FROM ORGANICA_3 
@@ -103,7 +104,7 @@ export class OrganicaCascadeRepository implements IOrganicaCascadeRepository {
             claveOrganica1: row.CLAVE_ORGANICA_1,
             claveOrganica2: row.CLAVE_ORGANICA_2,
             claveOrganica3: row.CLAVE_ORGANICA_3,
-            descripcion: row.DESCRIPCION,
+            descripcion: decodeOrganicaDescription('ORGANICA_3', row),
             titular: row.TITULAR,
             estatus: row.ESTATUS
           }));

@@ -2,13 +2,14 @@ import { executeSerializedQuery, executeSafeQuery, decodeFirebirdObject } from '
 import { IOrganica2Repository, Organica2FirebirdScope } from '../../domain/repositories/IOrganica2Repository.js';
 import { Organica2, CreateOrganica2Data, UpdateOrganica2Data } from '../../domain/entities/Organica2.js';
 import { DynamicQuery } from '../../organica2.schemas.js';
+import { decodeOrganicaDescription } from '../../../../utils/organicaDescription.js';
 
 export class Organica2Repository implements IOrganica2Repository {
   async findById(claveOrganica0: string, claveOrganica1: string, claveOrganica2: string, scope: Organica2FirebirdScope): Promise<Organica2 | undefined> {
     return executeSerializedQuery((db) => {
       return new Promise<Organica2 | undefined>((resolve, reject) => {
       db.query(
-        'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, DESCRIPCION, TITULAR, FECHA_REGISTRO_2, FECHA_FIN_2, USUARIO, ESTATUS FROM ORGANICA_2 WHERE CLAVE_ORGANICA_0 = ? AND CLAVE_ORGANICA_1 = ? AND CLAVE_ORGANICA_2 = ?',
+        'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION, TITULAR, FECHA_REGISTRO_2, FECHA_FIN_2, USUARIO, ESTATUS FROM ORGANICA_2 WHERE CLAVE_ORGANICA_0 = ? AND CLAVE_ORGANICA_1 = ? AND CLAVE_ORGANICA_2 = ?',
         [claveOrganica0, claveOrganica1, claveOrganica2],
         (err: any, result: any) => {
           if (err) {
@@ -25,7 +26,7 @@ export class Organica2Repository implements IOrganica2Repository {
             claveOrganica0: decodedRow.CLAVE_ORGANICA_0,
             claveOrganica1: decodedRow.CLAVE_ORGANICA_1,
             claveOrganica2: decodedRow.CLAVE_ORGANICA_2,
-            descripcion: decodedRow.DESCRIPCION,
+            descripcion: decodeOrganicaDescription('ORGANICA_2', decodedRow),
             titular: decodedRow.TITULAR,
             fechaRegistro2: new Date(decodedRow.FECHA_REGISTRO_2),
             fechaFin2: decodedRow.FECHA_FIN_2 ? new Date(decodedRow.FECHA_FIN_2) : undefined,
@@ -42,7 +43,7 @@ export class Organica2Repository implements IOrganica2Repository {
     return executeSerializedQuery((db) => {
       return new Promise<Organica2[]>((resolve, reject) => {
       db.query(
-        'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, DESCRIPCION, TITULAR, FECHA_REGISTRO_2, FECHA_FIN_2, USUARIO, ESTATUS FROM ORGANICA_2 ORDER BY CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2',
+        'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION, TITULAR, FECHA_REGISTRO_2, FECHA_FIN_2, USUARIO, ESTATUS FROM ORGANICA_2 ORDER BY CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2',
         [],
         (err: any, result: any) => {
           if (err) {
@@ -55,7 +56,7 @@ export class Organica2Repository implements IOrganica2Repository {
             claveOrganica0: row.CLAVE_ORGANICA_0,
             claveOrganica1: row.CLAVE_ORGANICA_1,
             claveOrganica2: row.CLAVE_ORGANICA_2,
-            descripcion: row.DESCRIPCION,
+            descripcion: decodeOrganicaDescription('ORGANICA_2', row),
             titular: row.TITULAR,
             fechaRegistro2: new Date(row.FECHA_REGISTRO_2),
             fechaFin2: row.FECHA_FIN_2 ? new Date(row.FECHA_FIN_2) : undefined,
@@ -73,7 +74,7 @@ export class Organica2Repository implements IOrganica2Repository {
     return executeSerializedQuery((db) => {
       return new Promise<Organica2[]>((resolve, reject) => {
       db.query(
-        'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, DESCRIPCION, TITULAR, FECHA_REGISTRO_2, FECHA_FIN_2, USUARIO, ESTATUS FROM ORGANICA_2 WHERE CLAVE_ORGANICA_0 = ? AND CLAVE_ORGANICA_1 = ? ORDER BY CLAVE_ORGANICA_2',
+        'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION, TITULAR, FECHA_REGISTRO_2, FECHA_FIN_2, USUARIO, ESTATUS FROM ORGANICA_2 WHERE CLAVE_ORGANICA_0 = ? AND CLAVE_ORGANICA_1 = ? ORDER BY CLAVE_ORGANICA_2',
         [claveOrganica0, claveOrganica1],
         (err: any, result: any) => {
           if (err) {
@@ -86,7 +87,7 @@ export class Organica2Repository implements IOrganica2Repository {
             claveOrganica0: row.CLAVE_ORGANICA_0,
             claveOrganica1: row.CLAVE_ORGANICA_1,
             claveOrganica2: row.CLAVE_ORGANICA_2,
-            descripcion: row.DESCRIPCION,
+            descripcion: decodeOrganicaDescription('ORGANICA_2', row),
             titular: row.TITULAR,
             fechaRegistro2: new Date(row.FECHA_REGISTRO_2),
             fechaFin2: row.FECHA_FIN_2 ? new Date(row.FECHA_FIN_2) : undefined,
@@ -256,7 +257,7 @@ export class Organica2Repository implements IOrganica2Repository {
   }
 
   async dynamicQuery(query: DynamicQuery, scope: Organica2FirebirdScope): Promise<Organica2[]> {
-    let sql = 'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, DESCRIPCION, TITULAR, FECHA_REGISTRO_2, FECHA_FIN_2, USUARIO, ESTATUS FROM ORGANICA_2';
+    let sql = 'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION, TITULAR, FECHA_REGISTRO_2, FECHA_FIN_2, USUARIO, ESTATUS FROM ORGANICA_2';
     const params: any[] = [];
     const conditions: string[] = [];
 
@@ -307,7 +308,7 @@ export class Organica2Repository implements IOrganica2Repository {
       claveOrganica0: row.CLAVE_ORGANICA_0,
       claveOrganica1: row.CLAVE_ORGANICA_1,
       claveOrganica2: row.CLAVE_ORGANICA_2,
-      descripcion: row.DESCRIPCION,
+      descripcion: decodeOrganicaDescription('ORGANICA_2', row),
       titular: row.TITULAR,
       fechaRegistro2: new Date(row.FECHA_REGISTRO_2),
       fechaFin2: row.FECHA_FIN_2 ? new Date(row.FECHA_FIN_2) : undefined,

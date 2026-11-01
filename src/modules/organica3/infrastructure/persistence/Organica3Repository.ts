@@ -2,13 +2,14 @@ import { IOrganica3Repository, Organica3FirebirdScope } from '../../domain/repos
 import { Organica3, CreateOrganica3Data, UpdateOrganica3Data } from '../../domain/entities/Organica3.js';
 import { DynamicQuery } from '../../organica3.schemas.js';
 import { executeSerializedQuery, decodeFirebirdObject } from '../../../../db/firebird.js';
+import { decodeOrganicaDescription } from '../../../../utils/organicaDescription.js';
 
 export class Organica3Repository implements IOrganica3Repository {
   async findById(claveOrganica0: string, claveOrganica1: string, claveOrganica2: string, claveOrganica3: string, scope: Organica3FirebirdScope): Promise<Organica3 | undefined> {
     return executeSerializedQuery((db) => {
       return new Promise<Organica3 | undefined>((resolve, reject) => {
         db.query(
-          'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CLAVE_ORGANICA_3, DESCRIPCION, TITULAR, CALLE_NUM, FRACCIONAMIENTO, CODIGO_POSTAL, TELEFONO, FAX, LOCALIDAD, MUNICIPIO, ESTADO, FECHA_REGISTRO_3, FECHA_FIN_3, USUARIO, ESTATUS FROM ORGANICA_3 WHERE CLAVE_ORGANICA_0 = ? AND CLAVE_ORGANICA_1 = ? AND CLAVE_ORGANICA_2 = ? AND CLAVE_ORGANICA_3 = ?',
+          'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CLAVE_ORGANICA_3, CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION, TITULAR, CALLE_NUM, FRACCIONAMIENTO, CODIGO_POSTAL, TELEFONO, FAX, LOCALIDAD, MUNICIPIO, ESTADO, FECHA_REGISTRO_3, FECHA_FIN_3, USUARIO, ESTATUS FROM ORGANICA_3 WHERE CLAVE_ORGANICA_0 = ? AND CLAVE_ORGANICA_1 = ? AND CLAVE_ORGANICA_2 = ? AND CLAVE_ORGANICA_3 = ?',
           [claveOrganica0, claveOrganica1, claveOrganica2, claveOrganica3],
         (err: any, result: any) => {
           if (err) {
@@ -26,7 +27,7 @@ export class Organica3Repository implements IOrganica3Repository {
             claveOrganica1: decodedRow.CLAVE_ORGANICA_1,
             claveOrganica2: decodedRow.CLAVE_ORGANICA_2,
             claveOrganica3: decodedRow.CLAVE_ORGANICA_3,
-            descripcion: decodedRow.DESCRIPCION,
+            descripcion: decodeOrganicaDescription('ORGANICA_3', decodedRow),
             titular: decodedRow.TITULAR,
             calleNum: decodedRow.CALLE_NUM,
             fraccionamiento: decodedRow.FRACCIONAMIENTO,
@@ -51,7 +52,7 @@ export class Organica3Repository implements IOrganica3Repository {
     return executeSerializedQuery((db) => {
       return new Promise<Organica3[]>((resolve, reject) => {
         db.query(
-          'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CLAVE_ORGANICA_3, DESCRIPCION, TITULAR, CALLE_NUM, FRACCIONAMIENTO, CODIGO_POSTAL, TELEFONO, FAX, LOCALIDAD, MUNICIPIO, ESTADO, FECHA_REGISTRO_3, FECHA_FIN_3, USUARIO, ESTATUS FROM ORGANICA_3 ORDER BY CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CLAVE_ORGANICA_3',
+          'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CLAVE_ORGANICA_3, CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION, TITULAR, CALLE_NUM, FRACCIONAMIENTO, CODIGO_POSTAL, TELEFONO, FAX, LOCALIDAD, MUNICIPIO, ESTADO, FECHA_REGISTRO_3, FECHA_FIN_3, USUARIO, ESTATUS FROM ORGANICA_3 ORDER BY CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CLAVE_ORGANICA_3',
           [],
         (err: any, result: any) => {
           if (err) {
@@ -65,7 +66,7 @@ export class Organica3Repository implements IOrganica3Repository {
             claveOrganica1: row.CLAVE_ORGANICA_1,
             claveOrganica2: row.CLAVE_ORGANICA_2,
             claveOrganica3: row.CLAVE_ORGANICA_3,
-            descripcion: row.DESCRIPCION,
+            descripcion: decodeOrganicaDescription('ORGANICA_3', row),
             titular: row.TITULAR,
             calleNum: row.CALLE_NUM,
             fraccionamiento: row.FRACCIONAMIENTO,
@@ -91,7 +92,7 @@ export class Organica3Repository implements IOrganica3Repository {
     return executeSerializedQuery((db) => {
       return new Promise<Organica3[]>((resolve, reject) => {
         db.query(
-          'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CLAVE_ORGANICA_3, DESCRIPCION, TITULAR, CALLE_NUM, FRACCIONAMIENTO, CODIGO_POSTAL, TELEFONO, FAX, LOCALIDAD, MUNICIPIO, ESTADO, FECHA_REGISTRO_3, FECHA_FIN_3, USUARIO, ESTATUS FROM ORGANICA_3 WHERE CLAVE_ORGANICA_0 = ? AND CLAVE_ORGANICA_1 = ? AND CLAVE_ORGANICA_2 = ? ORDER BY CLAVE_ORGANICA_3',
+          'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CLAVE_ORGANICA_3, CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION, TITULAR, CALLE_NUM, FRACCIONAMIENTO, CODIGO_POSTAL, TELEFONO, FAX, LOCALIDAD, MUNICIPIO, ESTADO, FECHA_REGISTRO_3, FECHA_FIN_3, USUARIO, ESTATUS FROM ORGANICA_3 WHERE CLAVE_ORGANICA_0 = ? AND CLAVE_ORGANICA_1 = ? AND CLAVE_ORGANICA_2 = ? ORDER BY CLAVE_ORGANICA_3',
           [claveOrganica0, claveOrganica1, claveOrganica2],
         (err: any, result: any) => {
           if (err) {
@@ -105,7 +106,7 @@ export class Organica3Repository implements IOrganica3Repository {
             claveOrganica1: row.CLAVE_ORGANICA_1,
             claveOrganica2: row.CLAVE_ORGANICA_2,
             claveOrganica3: row.CLAVE_ORGANICA_3,
-            descripcion: row.DESCRIPCION,
+            descripcion: decodeOrganicaDescription('ORGANICA_3', row),
             titular: row.TITULAR,
             calleNum: row.CALLE_NUM,
             fraccionamiento: row.FRACCIONAMIENTO,
@@ -322,7 +323,7 @@ export class Organica3Repository implements IOrganica3Repository {
 
   async dynamicQuery(query: DynamicQuery, scope: Organica3FirebirdScope): Promise<Organica3[]> {
 
-    let sql = 'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CLAVE_ORGANICA_3, DESCRIPCION, TITULAR, CALLE_NUM, FRACCIONAMIENTO, CODIGO_POSTAL, TELEFONO, FAX, LOCALIDAD, MUNICIPIO, ESTADO, FECHA_REGISTRO_3, FECHA_FIN_3, USUARIO, ESTATUS FROM ORGANICA_3';
+    let sql = 'SELECT CLAVE_ORGANICA_0, CLAVE_ORGANICA_1, CLAVE_ORGANICA_2, CLAVE_ORGANICA_3, CAST(DESCRIPCION AS VARCHAR(160) CHARACTER SET WIN1252) AS DESCRIPCION, TITULAR, CALLE_NUM, FRACCIONAMIENTO, CODIGO_POSTAL, TELEFONO, FAX, LOCALIDAD, MUNICIPIO, ESTADO, FECHA_REGISTRO_3, FECHA_FIN_3, USUARIO, ESTATUS FROM ORGANICA_3';
     const params: any[] = [];
     const conditions: string[] = [];
 
@@ -389,7 +390,7 @@ export class Organica3Repository implements IOrganica3Repository {
             claveOrganica1: row.CLAVE_ORGANICA_1,
             claveOrganica2: row.CLAVE_ORGANICA_2,
             claveOrganica3: row.CLAVE_ORGANICA_3,
-            descripcion: row.DESCRIPCION,
+            descripcion: decodeOrganicaDescription('ORGANICA_3', row),
             titular: row.TITULAR,
             calleNum: row.CALLE_NUM,
             fraccionamiento: row.FRACCIONAMIENTO,
