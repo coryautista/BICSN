@@ -126,20 +126,35 @@ Y la suma de los 171 SBC del snapshot 8 debe dar **FH 4,878.68 / FV 19,514.39 / 
 3. Re-ejecución de la reconciliación contra `AP_S_FONDOS` (ver §9) desde el kernel modificado: cero diferencias.
 4. Sin despliegue automático: empaquetar y publicar en Calidad para validar una quincena real antes de Producción.
 
-### Estatus de implementación (2026-11-02)
+### Estatus de implementación (2026-11-03)
 
 - **Implementado** el cambio en `AportacionesMonetaryKernel.calcularProporcionales`.
 - **Creada** la prueba `scripts/test-aportaciones-vivienda-redondeo-legacy.ts`
   (`npm run test:aportaciones:vivienda:legacy`): **OK**, 4 casos y el invariante
   `FH + FV = redondeo(SBC×1.75%)` sobre 8 bases.
+- Pruebas de regresión ejecutadas sin cambios: `test:aportaciones:official-calculation`,
+  `test:aportaciones:single-source`, `scripts/test-aportaciones-phase1.ts` (valores
+  dorados FH 16.41 / FV 65.63 se conservan).
 - `npm run build`: **OK**.
 - Regresión cubierta: SBC 6,410.38 ahora produce FV 89.74 (antes 89.75).
 - Re-validación agregada contra los 171 empleados del snapshot 8: **OK**.
   `kernelNuevo = { FH: 4,878.68, FV: 19,514.39, Vivienda: 24,393.07 }`,
   idéntico a `esperadoDelphi`; 15 empleados cambian respecto al cálculo anterior.
-- Pruebas de regresión ejecutadas sin cambios: `test:aportaciones:official-calculation`,
-  `test:aportaciones:single-source`, `scripts/test-aportaciones-phase1.ts` (valores
-  dorados FH 16.41 / FV 65.63 se conservan).
+- **Commits**:
+  - `32fb225` — ajuste del kernel, prueba de contrato y este documento.
+  - `a15b4f4` — reporte Revisión por Afiliado (necesario para empaquetar).
+- **Publicación en Calidad**: artefacto `BICSN-calidad-20261103T083857Z.tar.gz`,
+  `CALIDAD_DEPLOY_OK`, contenedor `bicsn-des-api` recreado; `/health/detailed` 200
+  con `mssql`, `firebird`, `dependencies` y `qna_legacy_dual_write` sanos.
+  `GET /v1/reportes/revision/por-afiliado` responde 401 sin token (ruta presente).
+  Producción no fue modificada (`prod=a6e85190...` registrado por el despliegue).
+- **Nota de la sombra en Calidad**: la comparación kernel-vs-`AP_S_FONDOS` en
+  Calidad para `1726` no es concluyente porque la población y las bases difieren
+  (166 filas en snapshot con SBC del TXT frente a 161 filas en Firebird con otro
+  estado de datos). La validación válida es la de Producción (§ arriba) y la de
+  comportamiento de la regla (prueba de contrato).
+- Pendiente: validar una quincena nueva generada en Calidad tras el despliegue y
+  decidir la promoción a Producción.
 
 ## 9. Reproducción del diagnóstico (solo lectura)
 
