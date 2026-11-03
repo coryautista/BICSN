@@ -55,6 +55,8 @@
     "preview:reparar-nombres-organica:calidad": "npm run verify:database:environments && tsx scripts/reparar-nombres-organica-calidad.ts",
     "apply:reparar-nombres-organica:calidad": "tsx scripts/reparar-nombres-organica-calidad.ts --execute --confirm-quality=SII-ISSSSPEA",
     "test:organica-description:decoder": "tsx scripts/test-organica-description-decoder.ts",
+    "preview:revisa:por-afiliado:calidad": "npm run verify:database:environments && tsx scripts/verify-revision-por-afiliado-calidad.ts",
+    "verify:revisa:detalle-afiliado:produccion:readonly": "tsx scripts/revisa-detalle-afiliado-produccion-readonly.ts",
     "preview:movimiento-laboral:calidad": "npm run verify:database:environments && tsx scripts/migrate-movimiento-laboral-calidad.ts",
     "apply:movimiento-laboral:calidad": "tsx scripts/migrate-movimiento-laboral-calidad.ts --execute --confirm-quality=SII-ISSSSPEA",
     "package:deploy:calidad": "tsx scripts/package-quality-deploy.ts",

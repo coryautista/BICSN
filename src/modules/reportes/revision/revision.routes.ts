@@ -2,6 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { requireAuth, requireRole } from '../../auth/auth.middleware.js';
 import { normalizeClaveOrganica } from '../../../utils/organica.js';
 import { ObtenerReporteRevisionQuery } from './application/queries/ObtenerReporteRevisionQuery.js';
+import { ObtenerRevisionPorAfiliadoQuery } from './application/queries/ObtenerRevisionPorAfiliadoQuery.js';
 import { GuardarAjusteRevisionCommand } from './application/commands/GuardarAjusteRevisionCommand.js';
 import {
   GuardarAjusteRevisionBodySchema,
@@ -221,6 +222,81 @@ export async function revisionRoutes(fastify: FastifyInstance) {
       return reply.code(500).send({
         ok: false,
         error: { code: 'REVISION_ERROR', message: 'No fue posible consultar el reporte REVISA.' }
+      });
+    }
+  });
+
+  fastify.get('/por-afiliado', {
+    preHandler: [requireAuth],
+    schema: {
+      description: 'Desglose de REVISA por afiliado con procedencia por concepto y advertencias cuando el detalle no es atribuible. No modifica REVISA ni Firebird.',
+      summary: 'Consultar REVISA por afiliado',
+      tags: ['reportes', 'revision'],
+      security: [{ bearerAuth: [] }],
+      querystring: {
+        type: 'object',
+        required: ['periodo'],
+        properties: {
+          periodo: { type: 'string', pattern: '^(0[1-9]|1[0-9]|2[0-4])\\d{2}$', description: 'Período QQAA.' },
+          org0: { type: 'string', pattern: '^\\d{1,2}$' },
+          org1: { type: 'string', pattern: '^\\d{1,2}$' },
+          org2: { type: 'string', pattern: '^\\d{1,2}$' },
+          org3: { type: 'string', pattern: '^\\d{1,2}$' }
+        }
+      }
+    }
+  }, async (request, reply) => {
+    const parsed = ReporteRevisionQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        ok: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Parámetros de consulta inválidos.',
+          details: parsed.error.issues
+        }
+      });
+    }
+
+    const organicas = resolverOrganicas((request as any).user, parsed.data);
+    if (!organicas.ok) {
+      return reply.code(400).send({
+        ok: false,
+        error: { code: organicas.code, message: organicas.message }
+      });
+    }
+
+    try {
+      const query = request.diScope.resolve<ObtenerRevisionPorAfiliadoQuery>('obtenerRevisionPorAfiliadoQuery');
+      const reporte = await query.execute({ ...organicas.data, periodo: parsed.data.periodo });
+      if (!reporte) {
+        return reply.code(404).send({
+          ok: false,
+          error: {
+            code: 'REVISION_NO_ENCONTRADA',
+            message: 'No existe un reporte REVISA para la orgánica y el período solicitados.'
+          }
+        });
+      }
+      if (reporte.estatusProceso === 'PENDIENTE' || reporte.estatusProceso === 'PROCESANDO') {
+        return reply.code(202).send({ ok: true, data: reporte });
+      }
+      if (reporte.estatusProceso === 'ERROR') {
+        return reply.code(409).send({
+          ok: false,
+          error: {
+            code: 'REVISION_PROCESO_ERROR',
+            message: 'No fue posible completar el cálculo REVISA.'
+          },
+          data: reporte
+        });
+      }
+      return reply.send({ ok: true, data: reporte });
+    } catch (error) {
+      request.log.error({ error }, 'Error consultando REVISA por afiliado');
+      return reply.code(500).send({
+        ok: false,
+        error: { code: 'REVISION_POR_AFILIADO_ERROR', message: 'No fue posible consultar REVISA por afiliado.' }
       });
     }
   });

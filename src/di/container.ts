@@ -524,6 +524,8 @@ import {
   defaultRevisionMovimientosQnaRunner
 } from '../modules/reportes/revision/application/GenerarRevisionMovimientosService.js';
 import { ObtenerReporteRevisionQuery } from '../modules/reportes/revision/application/queries/ObtenerReporteRevisionQuery.js';
+import { ObtenerRevisionPorAfiliadoQuery } from '../modules/reportes/revision/application/queries/ObtenerRevisionPorAfiliadoQuery.js';
+import { RevisionPorAfiliadoRepository } from '../modules/reportes/revision/infrastructure/persistence/RevisionPorAfiliadoRepository.js';
 import { GuardarAjusteRevisionCommand } from '../modules/reportes/revision/application/commands/GuardarAjusteRevisionCommand.js';
 
 // Póliza Aportación-Retención QNA Module (Submódulo de Reportes)
@@ -558,6 +560,7 @@ container.register({
   mssqlPool: asFunction(getMssqlPool).singleton(),
   firebirdDb: asFunction(getFirebirdDb).singleton(),
   revisionRepo: asClass(RevisionRepository).singleton(),
+  revisionPorAfiliadoRepo: asClass(RevisionPorAfiliadoRepository).singleton(),
   revisionScheduler: asClass(RevisionScheduler).singleton(),
   revisionWorker: asClass(RevisionWorker).singleton(),
   revisionMovimientosQnaRunner: asValue(defaultRevisionMovimientosQnaRunner),
@@ -1330,6 +1333,7 @@ container.register({
 
   // REVISA MODULE (Submódulo de Reportes)
   obtenerReporteRevisionQuery: asClass(ObtenerReporteRevisionQuery).scoped(),
+  obtenerRevisionPorAfiliadoQuery: asClass(ObtenerRevisionPorAfiliadoQuery).scoped(),
   guardarAjusteRevisionCommand: asClass(GuardarAjusteRevisionCommand).scoped(),
 
   // AJUSTES OPERATIVOS MODULE (Sistemas)
