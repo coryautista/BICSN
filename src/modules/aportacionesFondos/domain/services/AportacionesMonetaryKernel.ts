@@ -72,8 +72,15 @@ export class AportacionesMonetaryKernel {
       + this.multiply(quinquenios, parameters.FRE_QUINQUENIOS),
       2
     );
+    // Paridad con la fórmula legacy de Firebird (FONDOS_ACT_CALC): la vivienda
+    // se redondea como total combinado y FV se obtiene por diferencia, no
+    // redondeando cada fondo por separado.
     const fh = component(proportionalSalary, parameters.FH_SUELDO);
-    const fv = component(proportionalSalary, parameters.FV_SUELDO);
+    const viviendaCombinada = component(
+      proportionalSalary,
+      parameters.FH_SUELDO + parameters.FV_SUELDO
+    );
+    const fv = viviendaCombinada - fh;
     const faa = component(proportionalSalary, parameters.FAA_SUELDO);
     const fae = component(proportionalSalary, parameters.FAE_SUELDO);
     const fat = faa + fae;

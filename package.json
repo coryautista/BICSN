@@ -9,6 +9,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "test:aportaciones:official-calculation": "tsx scripts/test-aportaciones-official-calculation.ts",
+    "test:aportaciones:vivienda:legacy": "tsx scripts/test-aportaciones-vivienda-redondeo-legacy.ts",
     "test:aportaciones:single-source": "tsx scripts/test-aportaciones-single-fund-source.ts",
     "verify:database:environments": "tsx scripts/verify-database-environments.ts",
     "firebird:credential:encrypt": "tsx scripts/firebird-credential-encrypt.ts",
