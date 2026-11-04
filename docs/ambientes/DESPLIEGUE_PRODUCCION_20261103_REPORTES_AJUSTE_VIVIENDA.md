@@ -48,3 +48,36 @@ sin verificación y autorización explícita; para esta publicación solo se usa
 ## 6. Bitácora de ejecución
 
 - (pendiente) resultado de preflight, artefactos, hashes y verificaciones.
+
+## 7. Resultado de la ejecución (2026-11-03/04)
+
+### Backend (Producción, AFILIADOS)
+- Preflight: `PRODUCTION_PREFLIGHT_READONLY_OK` (con `FIREBIRD_TIMEOUT_MS=180000`; el primer intento agotó 30 s en Firebird).
+- Artefacto: `BICSN-produccion-20261104T040432Z.tar.gz`,
+  SHA-256 `6728E9248E37F266AC406408210074A0C42EA880CA37FC0CBF92A5CFA82E135C`.
+- Commit fuente empaquetado: `9eca6d0`.
+- Despliegue: `PRODUCCION_DEPLOY_OK` y `PRODUCCION_ONLY_DEPLOY_OK firebird_target=AFILIADOS`;
+  contenedor `bicsn-prod-api` recreado; Calidad intacta (`quality=d113061d...`).
+- Salud: `GET http://10.20.1.92:9090/health/detailed` → 200 (mssql, firebird, dependencies sanos).
+- Rutas: `/v1/reportes/revision` y `/v1/reportes/revision/por-afiliado` → 401 sin token.
+- E2E autenticado: login admin OK; `por-afiliado` periodo 2026 → **172 afiliados,
+  13 conceptos, COMPLETADA**.
+
+### Front Administrador (Producción)
+- Artefacto: `ISS-F-Administrador-deploy-20261103-2206.rar`,
+  SHA-256 `72d70c356262914b9867691dc9a3042358425fd081874ea7066dd703058f9684`.
+- Contenedor `iss-f-administrador-prod` arriba en puerto 80; `GET /login` → 200.
+- Calidad intacta: `iss-f-administrador-dev` conserva id `6a67d48f...`.
+
+### Incidencias y correcciones
+- `generar-deploy-rar.bat` falló por dos defectos:
+  1. `Get-FileHash` no disponible en este entorno.
+  2. `!=` dentro de `echo` se pierde por la expansión diferida del `.bat`, corrompiendo el script remoto.
+- El despliegue del front se completó con pasos explícitos equivalentes (hash con `certutil`,
+  copia, `unrar`, `docker compose up -d --build`), verificando que Calidad no cambiara.
+- Ambos defectos quedaron corregidos en el script para futuras publicaciones.
+
+### Pendiente
+- Corrección histórica de la QNA 20 (concepto 2, FV 19,514.52 → 19,514.39):
+  plan separado con preview, autorización y trazabilidad.
+- Validar en Producción la siguiente quincena generada con el kernel ajustado.
