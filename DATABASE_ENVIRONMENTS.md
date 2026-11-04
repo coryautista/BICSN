@@ -5,7 +5,7 @@ Esta matriz es obligatoria. No combinar una base SQL Server con un archivo Fireb
 | Ambiente | SQL Server | Firebird | Participa en `deploy_bicsn.template.sh` |
 |---|---|---|---|
 | Desarrollo | `SII-ISSSSPEA-DES` | `/db/db/dbRestaura.fdb` | No |
-| Calidad | `SII-ISSSSPEA` | `/db/db/dbQna1426.fdb` | Sí, mediante `DEV_DIR` / `bicsn-des` |
+| Calidad | `SII-ISSSSPEA` | `10.20.1.9:3050` / `/db/db/dbQna1426.fdb` | Sí, mediante `DEV_DIR` / `bicsn-des` |
 | Producción | `SII-ISSSSPEA-PROD` | Principal `Afiliados`; reversión `/db/db/dbQna1326.fdb` | Sí, mediante `PROD_DIR` / `bicsn-prod` |
 
 ## Reglas
@@ -41,6 +41,10 @@ El despliegue no copia las bases. Configura dos instancias del backend:
 
 - Calidad: `SII-ISSSSPEA` + `/db/db/dbQna1426.fdb`, puerto externo `8080`.
 - Producción: `SII-ISSSSPEA-PROD` + el destino Firebird seleccionado explícitamente, puerto externo `9090`.
+
+El despliegue de Calidad fija `FIREBIRD_HOST=10.20.1.9` y
+`FIREBIRD_PORT=3050` junto con `/db/db/dbQna1426.fdb`. La base Firebird se
+conecta por TCP; no se monta el archivo local dentro del contenedor.
 
 La pareja de Desarrollo se configura localmente y queda fuera de ese despliegue.
 

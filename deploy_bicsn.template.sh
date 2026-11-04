@@ -89,6 +89,8 @@ set_env_value() {
 set_env_value PORT 8080 "$DEV_DIR/.env"
 set_env_value NODE_ENV production "$DEV_DIR/.env"
 set_env_value SQLSERVER_DB SII-ISSSSPEA "$DEV_DIR/.env"
+set_env_value FIREBIRD_HOST 10.20.1.9 "$DEV_DIR/.env"
+set_env_value FIREBIRD_PORT 3050 "$DEV_DIR/.env"
 set_env_value FIREBIRD_DATABASE /db/db/dbQna1426.fdb "$DEV_DIR/.env"
 set_env_value FIREBIRD_USER DES "$DEV_DIR/.env"
 set_env_value FIREBIRD_PASSWORD hamburguesadelujo "$DEV_DIR/.env"
