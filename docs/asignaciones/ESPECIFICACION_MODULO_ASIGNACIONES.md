@@ -1,6 +1,6 @@
 # Módulo de Asignación de Puesto a Afiliado
 
-Estado: ESPECIFICACIÓN ACTUALIZADA (2026-11-04); implementación y validación en curso
+Estado: IMPLEMENTADO Y VALIDADO; despliegue en Calidad bloqueado por acceso a Firebird
 Fecha: 2026-11-04
 Ambiente de desarrollo: Calidad (`SII-ISSSSPEA` + `/db/db/dbQna1426.fdb`)
 
@@ -508,3 +508,17 @@ validó la resolución del scope antes de redesplegar.
   `npm run typecheck` correcto, `npx eslint` sobre los tres archivos tocados sin
   hallazgos y `npm run build` correcto; `git diff --check` sin errores en ambos
   repos. No se ejecutó despliegue, escrituras en base ni pruebas E2E.
+
+### 2026-11-04 — Despliegue de Calidad bloqueado
+
+- Backend funcional `0600abe`, ajuste de despliegue `38c3b58`/`45df778` y frontend
+  `b67a9d0`; backend y frontend builds pasaron.
+- `subir.bat calidad` empaquetó el backend (`BICSN-calidad-20261104T165019Z.tar.gz`)
+  y recreó `bicsn-des-api`, pero la API no pasó health check: Firebird reportó
+  `Permission denied` al abrir `/db/db/dbQna1426.fdb`. El contenedor de Calidad
+  quedó reiniciándose; el frontend no se desplegó para evitar publicar una UI sin
+  su API disponible.
+- Producción permanece saludable y sin cambios. La matriz especifica Firebird de
+  Calidad en `10.20.1.9:3050`; se fijaron host/puerto en la plantilla de despliegue,
+  pero el error de permisos del archivo persiste. Requiere atención del responsable
+  del servidor Firebird antes de reintentar.
