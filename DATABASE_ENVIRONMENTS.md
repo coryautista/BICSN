@@ -5,7 +5,7 @@ Esta matriz es obligatoria. No combinar una base SQL Server con un archivo Fireb
 | Ambiente | SQL Server | Firebird | Participa en `deploy_bicsn.template.sh` |
 |---|---|---|---|
 | Desarrollo | `SII-ISSSSPEA-DES` | `/db/db/dbRestaura.fdb` | No |
-| Calidad | `SII-ISSSSPEA` | `10.20.1.9:3050` / `/db/db/dbQna1426.fdb` | Sí, mediante `DEV_DIR` / `bicsn-des` |
+| Calidad | `SII-ISSSSPEA` | `/db/db/dbQna1426.fdb` | Sí, mediante `DEV_DIR` / `bicsn-des` |
 | Producción | `SII-ISSSSPEA-PROD` | Principal `Afiliados`; reversión `/db/db/dbQna1326.fdb` | Sí, mediante `PROD_DIR` / `bicsn-prod` |
 
 ## Reglas
