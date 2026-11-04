@@ -81,3 +81,4 @@ sin verificación y autorización explícita; para esta publicación solo se usa
 - Corrección histórica de la QNA 20 (concepto 2, FV 19,514.52 → 19,514.39):
   plan separado con preview, autorización y trazabilidad.
 - Validar en Producción la siguiente quincena generada con el kernel ajustado.
+- Correccion del script del front: commit e666f69 en `ISS-F-Administrador` (hash con .NET y comparacion sin `!=`).
