@@ -4,12 +4,15 @@ import { ok, validationError } from '../../utils/http.js';
 import {
   BuscarAfiliadosQuerySchema,
   RelacionActualQuerySchema,
-  AsignarCategoriaSchema
+  AsignarCategoriaSchema,
+  MovimientoIdParamSchema,
+  MovimientoDecisionSchema
 } from './asignaciones.schemas.js';
 import { handleAsignacionesError } from './infrastructure/errorHandler.js';
 import type { BuscarAfiliadosAsignacionQuery } from './application/queries/BuscarAfiliadosAsignacionQuery.js';
 import type { GetRelacionActualAsignacionQuery } from './application/queries/GetRelacionActualAsignacionQuery.js';
 import type { AsignarCategoriaCommand } from './application/commands/AsignarCategoriaCommand.js';
+import type { AprobarMovimientoAsignacionCommand } from './application/commands/AprobarMovimientoAsignacionCommand.js';
 
 function getTokenUser(user: any): { userId: number | null; userUid: string | null } {
   const userUid = user?.sub ? String(user.sub) : null;
@@ -21,6 +24,7 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
   const buscarAfiliadosQuery = app.diContainer.resolve<BuscarAfiliadosAsignacionQuery>('buscarAfiliadosAsignacionQuery');
   const getRelacionActualQuery = app.diContainer.resolve<GetRelacionActualAsignacionQuery>('getRelacionActualAsignacionQuery');
   const asignarCategoriaCommand = app.diContainer.resolve<AsignarCategoriaCommand>('asignarCategoriaCommand');
+  const aprobarMovimientoAsignacionCommand = app.diContainer.resolve<AprobarMovimientoAsignacionCommand>('aprobarMovimientoAsignacionCommand');
 
   // GET /asignaciones/afiliados - búsqueda en Firebird por orgánica
   app.get('/asignaciones/afiliados', {
@@ -107,7 +111,7 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
   app.get('/asignaciones/relacion-actual', {
     preHandler: [requireAuth, requireRole('admin')],
     schema: {
-      description: 'Devuelve la relación afiliado-puesto vigente en SQL Server, los datos de Firebird ORG_PERSONAL, el diff y el histórico',
+      description: 'Devuelve la relación afiliado-puesto vigente en SQL Server, los datos de Firebird ORG_PERSONAL, el diff informativo, el histórico, el movimiento pendiente y las categorías disponibles. La relación se resuelve solo por interno + orgánica.',
       summary: 'Relación actual SQL vs Firebird',
       tags: ['asignaciones'],
       security: [{ bearerAuth: [] }],
@@ -117,9 +121,7 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
         properties: {
           interno: { type: 'number' },
           org0: { type: 'string', minLength: 2, maxLength: 2 },
-          org1: { type: 'string', minLength: 2, maxLength: 2 },
-          curp: { type: 'string', maxLength: 20 },
-          rfc: { type: 'string', maxLength: 20 }
+          org1: { type: 'string', minLength: 2, maxLength: 2 }
         }
       },
       response: {
@@ -171,9 +173,7 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
       const resultado = await getRelacionActualQuery.execute(
         parsed.data.interno,
         parsed.data.org0,
-        parsed.data.org1,
-        parsed.data.curp ?? null,
-        parsed.data.rfc ?? null
+        parsed.data.org1
       );
       return reply.send(ok(resultado));
     } catch (error: any) {
@@ -186,8 +186,10 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
     preHandler: [requireAuth, requireRole('admin')],
     schema: {
       description:
-        'Asigna o cambia la categoría de puesto de un afiliado. Actualiza SQL Server (relación + histórico + snapshot). ' +
-        'Si los datos difieren de Firebird genera un movimiento CS para el flujo existente; si todo es igual solo asocia en SQL Server.',
+        'Asigna o cambia la categoría de puesto de un afiliado. La relación se resuelve solo por interno + orgánica. ' +
+        'Compara la base de cotización calculada (bruto * porcentaje / 100) contra Firebird (tolerancia 0.01). ' +
+        'Si difiere exige confirmarMovimiento=true e inserta un movimiento CS estatus A pendiente de aprobación, ' +
+        'sin actualizar AfiliadoOrg; si coincide actualiza AfiliadoOrg y el trigger escribe el histórico cuando cambia la categoría.',
       summary: 'Asignar categoría de puesto a afiliado',
       tags: ['asignaciones'],
       security: [{ bearerAuth: [] }],
@@ -201,14 +203,17 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
           interno: { type: 'number' },
           org0: { type: 'string', minLength: 2, maxLength: 2 },
           org1: { type: 'string', minLength: 2, maxLength: 2 },
-          curp: { type: 'string', maxLength: 20, nullable: true },
-          rfc: { type: 'string', maxLength: 20, nullable: true },
           categoriaPuestoOrgId: { type: 'number' },
           aplicarSueldoCategoria: { type: 'boolean' },
           sueldoManual: { type: 'number', nullable: true },
           periodo: { type: 'string', pattern: '^[0-9]{4}$' },
           fechaMovimiento: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
-          motivo: { type: 'string', minLength: 5, maxLength: 500 }
+          motivo: { type: 'string', minLength: 5, maxLength: 500 },
+          confirmarMovimiento: {
+            type: 'boolean',
+            description:
+              'Confirmación explícita del usuario. Si se requiere movimiento CS y no es true, responde 409 ASIGNACION_CONFIRMACION_REQUERIDA sin escribir.'
+          }
         }
       },
       response: {
@@ -262,6 +267,191 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
         ...parsed.data,
         userId,
         userUid
+      });
+      return reply.send(ok(resultado));
+    } catch (error: any) {
+      return handleAsignacionesError(error, reply);
+    }
+  });
+
+  // POST /asignaciones/movimientos/:movimientoId/aprobar
+  app.post('/asignaciones/movimientos/:movimientoId/aprobar', {
+    preHandler: [requireAuth, requireRole('admin')],
+    schema: {
+      description: 'Aprueba un movimiento CS pendiente (tipo 5, estatus A): aplica el snapshot a Firebird y actualiza afi.AfiliadoOrg dentro de la transacción.',
+      summary: 'Aprobar movimiento CS de asignación',
+      tags: ['asignaciones'],
+      security: [{ bearerAuth: [] }],
+      params: {
+        type: 'object',
+        required: ['movimientoId'],
+        properties: {
+          movimientoId: { type: 'number' }
+        }
+      },
+      body: {
+        type: 'object',
+        properties: {
+          motivo: { type: 'string', maxLength: 500 }
+        }
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            data: { type: 'object', additionalProperties: true }
+          }
+        },
+        400: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            error: {
+              type: 'object',
+              properties: { code: { type: 'string' }, message: { type: 'string' } }
+            }
+          }
+        },
+        404: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            error: {
+              type: 'object',
+              properties: { code: { type: 'string' }, message: { type: 'string' } }
+            }
+          }
+        },
+        409: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            error: {
+              type: 'object',
+              properties: { code: { type: 'string' }, message: { type: 'string' } }
+            }
+          }
+        },
+        500: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            error: {
+              type: 'object',
+              properties: { code: { type: 'string' }, message: { type: 'string' } }
+            }
+          }
+        }
+      }
+    }
+  }, async (req, reply) => {
+    try {
+      const params = MovimientoIdParamSchema.safeParse(req.params);
+      if (!params.success) {
+        return reply.code(400).send(validationError(params.error.issues));
+      }
+      const body = MovimientoDecisionSchema.safeParse(req.body ?? {});
+      if (!body.success) {
+        return reply.code(400).send(validationError(body.error.issues));
+      }
+      const { userId, userUid } = getTokenUser(req.user);
+      const resultado = await aprobarMovimientoAsignacionCommand.aprobar({
+        movimientoId: params.data.movimientoId,
+        motivo: body.data.motivo ?? null,
+        userId,
+        userUid
+      });
+      return reply.send(ok(resultado));
+    } catch (error: any) {
+      return handleAsignacionesError(error, reply);
+    }
+  });
+
+  // POST /asignaciones/movimientos/:movimientoId/rechazar
+  app.post('/asignaciones/movimientos/:movimientoId/rechazar', {
+    preHandler: [requireAuth, requireRole('admin')],
+    schema: {
+      description: 'Rechaza un movimiento CS pendiente (tipo 5, estatus A): lo marca como C sin tocar afi.AfiliadoOrg.',
+      summary: 'Rechazar movimiento CS de asignación',
+      tags: ['asignaciones'],
+      security: [{ bearerAuth: [] }],
+      params: {
+        type: 'object',
+        required: ['movimientoId'],
+        properties: {
+          movimientoId: { type: 'number' }
+        }
+      },
+      body: {
+        type: 'object',
+        properties: {
+          motivo: { type: 'string', maxLength: 500 }
+        }
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            data: { type: 'object', additionalProperties: true }
+          }
+        },
+        400: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            error: {
+              type: 'object',
+              properties: { code: { type: 'string' }, message: { type: 'string' } }
+            }
+          }
+        },
+        404: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            error: {
+              type: 'object',
+              properties: { code: { type: 'string' }, message: { type: 'string' } }
+            }
+          }
+        },
+        409: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            error: {
+              type: 'object',
+              properties: { code: { type: 'string' }, message: { type: 'string' } }
+            }
+          }
+        },
+        500: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            error: {
+              type: 'object',
+              properties: { code: { type: 'string' }, message: { type: 'string' } }
+            }
+          }
+        }
+      }
+    }
+  }, async (req, reply) => {
+    try {
+      const params = MovimientoIdParamSchema.safeParse(req.params);
+      if (!params.success) {
+        return reply.code(400).send(validationError(params.error.issues));
+      }
+      const body = MovimientoDecisionSchema.safeParse(req.body ?? {});
+      if (!body.success) {
+        return reply.code(400).send(validationError(body.error.issues));
+      }
+      const resultado = await aprobarMovimientoAsignacionCommand.rechazar({
+        movimientoId: params.data.movimientoId,
+        motivo: body.data.motivo ?? null
       });
       return reply.send(ok(resultado));
     } catch (error: any) {

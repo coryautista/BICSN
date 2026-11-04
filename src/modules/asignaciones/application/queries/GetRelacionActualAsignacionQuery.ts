@@ -1,4 +1,4 @@
-import { AsignacionesRepository } from '../../infrastructure/persistence/AsignacionesRepository.js';
+import { AsignacionesRepository, RelacionActivaRow } from '../../infrastructure/persistence/AsignacionesRepository.js';
 import { AsignacionesFirebirdService } from '../../infrastructure/firebird/AsignacionesFirebirdService.js';
 import {
   RelacionActualResultado,
@@ -7,8 +7,10 @@ import {
 import {
   AsignacionValidationError,
   AsignacionNotFoundError,
+  AsignacionConflictError,
   AsignacionQueryError
 } from '../../domain/errors.js';
+import { resolverSueldoFirebirdCategoriaPuesto } from '../../../afiliado/domain/services/SueldoCategoriaPuestoPolicy.js';
 import pino from 'pino';
 
 const logger = pino({
@@ -29,6 +31,25 @@ function comparar(
   return String(sql ?? '').trim().toUpperCase() === String(firebird ?? '').trim().toUpperCase();
 }
 
+function resolverRelacionUnica(
+  filas: RelacionActivaRow[],
+  interno: number,
+  org0: string,
+  org1: string
+): RelacionActivaRow {
+  if (filas.length === 0) {
+    throw new AsignacionNotFoundError(`interno=${interno} ${org0}/${org1}`);
+  }
+  const conCategoria = filas.filter((fila) => fila.categoria !== null);
+  if (conCategoria.length > 1) {
+    throw new AsignacionConflictError(
+      `Existe más de una relación activa con categoría asignada para el interno ${interno} en ${org0}/${org1}.`,
+      { afiliadoOrgIds: conCategoria.map((fila) => fila.relacion.afiliadoOrgId) },
+    );
+  }
+  return conCategoria[0] ?? filas[0];
+}
+
 export class GetRelacionActualAsignacionQuery {
   constructor(
     private asignacionesRepo: AsignacionesRepository,
@@ -38,9 +59,7 @@ export class GetRelacionActualAsignacionQuery {
   async execute(
     interno: number,
     org0: string,
-    org1: string,
-    curp?: string | null,
-    rfc?: string | null
+    org1: string
   ): Promise<RelacionActualResultado> {
     if (!Number.isInteger(interno) || interno <= 0) {
       throw new AsignacionValidationError('interno', 'Debe ser un entero positivo');
@@ -56,19 +75,15 @@ export class GetRelacionActualAsignacionQuery {
       const org0Padded = org0.trim().padStart(2, '0');
       const org1Padded = org1.trim().padStart(2, '0');
 
-      const relacionRow = await this.asignacionesRepo.findRelacionActiva(
+      const filas = await this.asignacionesRepo.findRelacionActiva(
         interno,
         org0Padded,
-        org1Padded,
-        curp ?? null,
-        rfc ?? null
+        org1Padded
       );
-      if (!relacionRow) {
-        throw new AsignacionNotFoundError(`interno=${interno} ${org0Padded}/${org1Padded}`);
-      }
+      const relacionRow = resolverRelacionUnica(filas, interno, org0Padded, org1Padded);
 
       const hoy = new Date().toISOString().split('T')[0];
-      const [historico, firebird, categoriasDisponibles] = await Promise.all([
+      const [historico, firebird, categoriasDisponibles, movimientoPendiente] = await Promise.all([
         this.asignacionesRepo.findHistorico(relacionRow.relacion.afiliadoOrgId),
         this.asignacionesFirebirdService.getOrgPersonalActual(interno, org0Padded, org1Padded),
         this.asignacionesRepo.findCategoriasDisponibles(
@@ -77,17 +92,41 @@ export class GetRelacionActualAsignacionQuery {
           relacionRow.relacion.claveOrganica2 ?? null,
           relacionRow.relacion.claveOrganica3 ?? null,
           hoy
-        )
+        ),
+        this.asignacionesRepo.findMovimientoPendiente(relacionRow.relacion.afiliadoId)
       ]);
 
       let diferencias: DiferenciaCampo[] = [];
       let estado: RelacionActualResultado['estado'] = 'CONSISTENTE';
 
+      // Regla 17: AfiliadoOrg.sueldo es el bruto mensual; Firebird recibe la
+      // base round2(bruto * porcentaje / 100) para AL/CS. El diff es BASE vs BASE.
+      const sueldoBrutoSql = relacionRow.relacion.sueldo;
+      const porcentajeSql = relacionRow.relacion.porcentaje;
+      const baseSql =
+        sueldoBrutoSql !== null &&
+        porcentajeSql !== null &&
+        Number.isFinite(sueldoBrutoSql) &&
+        sueldoBrutoSql >= 0 &&
+        Number.isFinite(porcentajeSql) &&
+        porcentajeSql > 0 &&
+        porcentajeSql <= 100
+          ? resolverSueldoFirebirdCategoriaPuesto('CS', sueldoBrutoSql, porcentajeSql)
+          : null;
+
+      // m5: la base puede no ser calculable (bruto/% ausentes o inválidos). En
+      // ese caso no existe comparación base-vs-base posible.
+      const baseCalculable = baseSql !== null;
+
       if (!firebird) {
         estado = 'SIN_FIREBIRD';
+      } else if (!baseCalculable) {
+        // m5: sin base calculable no se marca requiereMovimiento por una
+        // comparación de strings contra null; el estado lo declara explícito.
+        estado = 'DETERMINADO_POR_PORCENTAJE';
       } else {
         const candidatos: DiferenciaCampo[] = [
-          { campo: 'sueldo', sql: relacionRow.relacion.sueldo, firebird: firebird.sueldo },
+          { campo: 'sueldo', sql: baseSql, firebird: firebird.sueldo },
           { campo: 'porcentaje', sql: relacionRow.relacion.porcentaje, firebird: firebird.porcentaje },
           { campo: 'bc', sql: relacionRow.relacion.bc, firebird: firebird.bc },
         ];
@@ -96,7 +135,11 @@ export class GetRelacionActualAsignacionQuery {
         if (diferencias.length > 0) estado = 'DIFERENTE';
       }
 
-      logger.info({ ...logContext, estado }, 'Relación actual obtenida');
+      const requiereMovimiento = firebird !== null
+        && baseCalculable
+        && !comparar('sueldo', baseSql, firebird.sueldo);
+
+      logger.info({ ...logContext, estado, requiereMovimiento, baseCalculable }, 'Relación actual obtenida');
 
       return {
         relacion: relacionRow.relacion,
@@ -105,11 +148,15 @@ export class GetRelacionActualAsignacionQuery {
         firebird,
         diferencias,
         estado,
-        categoriasDisponibles
+        categoriasDisponibles,
+        requiereMovimiento,
+        baseCalculable,
+        movimientoPendiente
       };
     } catch (error: any) {
       if (error instanceof AsignacionNotFoundError ||
-          error instanceof AsignacionValidationError) {
+          error instanceof AsignacionValidationError ||
+          error instanceof AsignacionConflictError) {
         throw error;
       }
       logger.error({ ...logContext, error: error.message }, 'Error al consultar relación actual');

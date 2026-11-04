@@ -24,6 +24,18 @@ export class AsignacionConflictError extends BusinessRuleViolationError {
   }
 }
 
+/**
+ * Conflicto específico de doble aprobación: el servidor determinó que se
+ * requiere movimiento CS y el cliente no envió `confirmarMovimiento: true`.
+ * Se distingue del conflicto genérico para que el front pueda abrir el modal.
+ */
+export class AsignacionConfirmacionRequeridaError extends AsignacionConflictError {
+  constructor(message: string, details?: any) {
+    super(message, details);
+    this.name = 'AsignacionConfirmacionRequeridaError';
+  }
+}
+
 export class AsignacionQueryError extends DatabaseError {
   constructor(message: string = 'Error en consulta de asignaciones', details?: any) {
     super(message, details);

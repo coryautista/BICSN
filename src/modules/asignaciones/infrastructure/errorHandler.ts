@@ -6,6 +6,7 @@ import {
   AsignacionNotFoundError,
   AsignacionValidationError,
   AsignacionConflictError,
+  AsignacionConfirmacionRequeridaError,
   AsignacionQueryError,
   AsignacionCommandError
 } from '../domain/errors.js';
@@ -32,9 +33,14 @@ export function handleAsignacionesError(error: any, reply: FastifyReply): Fastif
     return reply.code(400).send(fail(error.message, 'ASIGNACION_INVALID_DATA'));
   }
 
+  if (error instanceof AsignacionConfirmacionRequeridaError) {
+    logger.warn({ ...logContext }, 'Confirmación de movimiento requerida');
+    return reply.code(409).send(fail(error.message, 'ASIGNACION_CONFIRMACION_REQUERIDA', error.details));
+  }
+
   if (error instanceof AsignacionConflictError) {
     logger.warn({ ...logContext }, 'Regla de negocio violada');
-    return reply.code(409).send(fail(error.message, 'ASIGNACION_CONFLICT'));
+    return reply.code(409).send(fail(error.message, 'ASIGNACION_CONFLICT', error.details));
   }
 
   if (error instanceof AsignacionQueryError) {
