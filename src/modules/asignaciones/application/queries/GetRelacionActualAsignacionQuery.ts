@@ -11,6 +11,8 @@ import {
   AsignacionQueryError
 } from '../../domain/errors.js';
 import { resolverSueldoFirebirdCategoriaPuesto } from '../../../afiliado/domain/services/SueldoCategoriaPuestoPolicy.js';
+import { AsignacionCredencialOrganicaError } from '../../domain/errors.js';
+import { normalizarOrganica } from '../../domain/organica.js';
 import pino from 'pino';
 
 const logger = pino({
@@ -72,8 +74,8 @@ export class GetRelacionActualAsignacionQuery {
     logger.info(logContext, 'Consultando relación actual');
 
     try {
-      const org0Padded = org0.trim().padStart(2, '0');
-      const org1Padded = org1.trim().padStart(2, '0');
+      const org0Padded = normalizarOrganica(org0);
+      const org1Padded = normalizarOrganica(org1);
 
       const filas = await this.asignacionesRepo.findRelacionActiva(
         interno,
@@ -87,8 +89,8 @@ export class GetRelacionActualAsignacionQuery {
         this.asignacionesRepo.findHistorico(relacionRow.relacion.afiliadoOrgId),
         this.asignacionesFirebirdService.getOrgPersonalActual(interno, org0Padded, org1Padded),
         this.asignacionesRepo.findCategoriasDisponibles(
-          relacionRow.relacion.claveOrganica0 ?? org0Padded,
-          relacionRow.relacion.claveOrganica1 ?? org1Padded,
+          org0Padded,
+          org1Padded,
           relacionRow.relacion.claveOrganica2 ?? null,
           relacionRow.relacion.claveOrganica3 ?? null,
           hoy
@@ -156,7 +158,7 @@ export class GetRelacionActualAsignacionQuery {
     } catch (error: any) {
       if (error instanceof AsignacionNotFoundError ||
           error instanceof AsignacionValidationError ||
-          error instanceof AsignacionConflictError) {
+          error instanceof AsignacionConflictError || error instanceof AsignacionCredencialOrganicaError) {
         throw error;
       }
       logger.error({ ...logContext, error: error.message }, 'Error al consultar relación actual');

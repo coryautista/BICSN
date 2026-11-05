@@ -89,7 +89,7 @@ export interface RelacionActualResultado {
   movimientoPendiente: MovimientoPendienteResumen | null;
 }
 
-export interface AfiliadoBusqueda {
+export interface AfiliadoFirebirdBusqueda {
   interno: number;
   curp: string | null;
   rfc: string | null;
@@ -98,6 +98,19 @@ export interface AfiliadoBusqueda {
   sueldo: number | null;
   porcentaje: number | null;
   bc: string | null;
+  activoFirebird: string | null;
+}
+
+export interface AfiliadoBusqueda extends AfiliadoFirebirdBusqueda {
+  afiliadoOrgId: number | null;
+  afiliadoId: number | null;
+  folio: number | null;
+  tieneRelacion: boolean;
+  categoriaPuestoOrgId: number | null;
+  categoria: string | null;
+  nombreCategoria: string | null;
+  estadoRelacion: 'SIN_RELACION' | 'SIN_CATEGORIA' | 'CON_CATEGORIA' | 'MULTIPLE';
+  puedeAsignar: boolean;
 }
 
 export interface AsignarCategoriaInput {

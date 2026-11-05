@@ -61,7 +61,17 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
                   nombre: { type: 'string', nullable: true },
                   sueldo: { type: 'number', nullable: true },
                   porcentaje: { type: 'number', nullable: true },
-                  bc: { type: 'string', nullable: true }
+                  bc: { type: 'string', nullable: true },
+                  activoFirebird: { type: 'string', nullable: true },
+                  afiliadoOrgId: { type: 'number', nullable: true },
+                  afiliadoId: { type: 'number', nullable: true },
+                  folio: { type: 'number', nullable: true },
+                  tieneRelacion: { type: 'boolean' },
+                  categoriaPuestoOrgId: { type: 'number', nullable: true },
+                  categoria: { type: 'string', nullable: true },
+                  nombreCategoria: { type: 'string', nullable: true },
+                  estadoRelacion: { type: 'string', enum: ['SIN_RELACION', 'SIN_CATEGORIA', 'CON_CATEGORIA', 'MULTIPLE'] },
+                  puedeAsignar: { type: 'boolean' }
                 }
               }
             }

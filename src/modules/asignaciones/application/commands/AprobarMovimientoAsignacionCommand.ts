@@ -25,6 +25,9 @@ import {
   type DatosMovimientoFirebird
 } from '../../../afiliado/infrastructure/firebird/FirebirdMovimientoService.js';
 import { randomUUID } from 'node:crypto';
+import { AsignacionCredencialOrganicaError } from '../../domain/errors.js';
+import { normalizarOrganica } from '../../domain/organica.js';
+import { FirebirdOrganicaCredentialError } from '../../../../db/firebirdCatalog.js';
 import pino from 'pino';
 
 const logger = pino({
@@ -196,7 +199,7 @@ export class AprobarMovimientoAsignacionCommand {
       if (!detalle.claveOrganica1) {
         throw new AsignacionConflictError('El detalle del movimiento no tiene orgánica 1.');
       }
-      const periodoVigente = await obtenerPeriodo(detalle.claveOrganica0, detalle.claveOrganica1);
+      const periodoVigente = await obtenerPeriodo(normalizarOrganica(detalle.claveOrganica0), normalizarOrganica(detalle.claveOrganica1));
       if (!periodoVigente) {
         throw new AsignacionConflictError(
           'No se pudo obtener el periodo de BitacoraAfectacionOrg para aplicar el movimiento en Firebird.',
@@ -277,8 +280,8 @@ export class AprobarMovimientoAsignacionCommand {
         // el snapshot objetivo en lugar de dejarlo atascado como pendiente.
         const firebirdActual = await this.asignacionesFirebirdService.getOrgPersonalActual(
           detalle.internoSnapshot,
-          org0.trim().substring(0, 2).padStart(2, '0'),
-          org1.trim().substring(0, 2).padStart(2, '0'),
+          normalizarOrganica(org0),
+          normalizarOrganica(org1),
         );
         if (firebirdActual && numerosIguen(firebirdActual.sueldo, baseObjetivo)) {
           // m3: el BC devuelto (y usado en la reconciliación) pasa por el mismo
@@ -436,8 +439,8 @@ export class AprobarMovimientoAsignacionCommand {
 
         const datosFirebird: DatosMovimientoFirebird = {
           interno: detalle.internoSnapshot,
-          org0: org0.trim().substring(0, 2).padStart(2, '0'),
-          org1: org1.trim().substring(0, 2).padStart(2, '0'),
+          org0: normalizarOrganica(org0),
+          org1: normalizarOrganica(org1),
           org2: detalle.claveOrganica2,
           org3: detalle.claveOrganica3,
           sueldo: baseObjetivo,
@@ -455,6 +458,10 @@ export class AprobarMovimientoAsignacionCommand {
         try {
           resultadoFirebird = await ejecutarDPEditaEntidad(datosFirebird);
         } catch (error: unknown) {
+          if (error instanceof FirebirdOrganicaCredentialError) {
+            logger.error({ code: error.code, org0: datosFirebird.org0, org1: datosFirebird.org1 }, 'Error de credencial Firebird');
+            throw new AsignacionCredencialOrganicaError(datosFirebird.org0, datosFirebird.org1, error.code === 'FIREBIRD_CREDENCIAL_ORGANICA_NO_CONFIGURADA');
+          }
           throw new AsignacionCommandError('No se pudo aplicar el movimiento en Firebird.', {
             originalError: error instanceof Error ? error.message : String(error),
           });
@@ -516,7 +523,7 @@ export class AprobarMovimientoAsignacionCommand {
     } catch (error: unknown) {
       if (error instanceof AsignacionNotFoundError ||
           error instanceof AsignacionValidationError ||
-          error instanceof AsignacionConflictError) {
+          error instanceof AsignacionConflictError || error instanceof AsignacionCredencialOrganicaError) {
         throw error;
       }
       if (error instanceof AsignacionCommandError) {
@@ -592,8 +599,8 @@ export class AprobarMovimientoAsignacionCommand {
         // el movimiento ya bloqueado; no se reutiliza ninguna lectura previa.
         const firebirdActual = await this.asignacionesFirebirdService.getOrgPersonalActual(
           detalle.internoSnapshot,
-          String(detalle.claveOrganica0 ?? '').trim().substring(0, 2).padStart(2, '0'),
-          String(detalle.claveOrganica1 ?? '').trim().substring(0, 2).padStart(2, '0'),
+          normalizarOrganica(detalle.claveOrganica0),
+          normalizarOrganica(detalle.claveOrganica1),
         );
         if (firebirdActual && numerosIguen(firebirdActual.sueldo, baseObjetivo)) {
           throw new AsignacionConflictError(
@@ -633,7 +640,7 @@ export class AprobarMovimientoAsignacionCommand {
     } catch (error: unknown) {
       if (error instanceof AsignacionNotFoundError ||
           error instanceof AsignacionValidationError ||
-          error instanceof AsignacionConflictError) {
+          error instanceof AsignacionConflictError || error instanceof AsignacionCredencialOrganicaError) {
         throw error;
       }
       throw new AsignacionCommandError('Error al rechazar el movimiento de asignación', {

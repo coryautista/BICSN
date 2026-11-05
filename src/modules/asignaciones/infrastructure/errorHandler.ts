@@ -8,7 +8,8 @@ import {
   AsignacionConflictError,
   AsignacionConfirmacionRequeridaError,
   AsignacionQueryError,
-  AsignacionCommandError
+  AsignacionCommandError,
+  AsignacionCredencialOrganicaError
 } from '../domain/errors.js';
 
 const logger = pino({
@@ -22,6 +23,11 @@ export function handleAsignacionesError(error: any, reply: FastifyReply): Fastif
     errorType: error?.constructor?.name,
     code: error?.code || 'UNKNOWN_ERROR'
   };
+
+  if (error instanceof AsignacionCredencialOrganicaError) {
+    logger.error({ ...logContext }, 'Credencial Firebird no disponible');
+    return reply.code(503).send(fail(error.message, error.code));
+  }
 
   if (error instanceof AsignacionNotFoundError) {
     logger.warn({ ...logContext }, 'RelaciÃ³n no encontrada');
@@ -59,5 +65,5 @@ export function handleAsignacionesError(error: any, reply: FastifyReply): Fastif
   }
 
   logger.error({ ...logContext, errorMessage: error?.message, stack: error?.stack }, 'Error inesperado');
-  return reply.code(500).send(fail(error?.message || 'Error interno del servidor', 'ASIGNACION_INTERNAL_ERROR'));
+  return reply.code(500).send(fail('Error interno del servidor', 'ASIGNACION_INTERNAL_ERROR'));
 }

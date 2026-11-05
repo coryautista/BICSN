@@ -1,6 +1,8 @@
-import { executeTechnicalQuery } from '../../../../db/firebird.js';
+import { executeSafeQuery } from '../../../../db/firebird.js';
+import { FirebirdOrganicaCredentialError } from '../../../../db/firebirdCatalog.js';
+import { AsignacionCredencialOrganicaError } from '../../domain/errors.js';
 import {
-  AfiliadoBusqueda,
+  AfiliadoFirebirdBusqueda,
   DatosFirebird
 } from '../../domain/entities/Asignacion.js';
 import pino from 'pino';
@@ -28,7 +30,20 @@ function texto(valor: unknown): string | null {
  * puesto-afiliado y su histórico viven en SQL Server.
  */
 export class AsignacionesFirebirdService {
-  async buscarAfiliados(q: string, org0: string, org1: string, limite = 50): Promise<AfiliadoBusqueda[]> {
+  private async consultar(sql: string, params: unknown[], org0: string, org1: string): Promise<any[]> {
+    try {
+      return await executeSafeQuery(sql, params, undefined, { org0, org1 });
+    } catch (error) {
+      if (error instanceof FirebirdOrganicaCredentialError) {
+        logger.error({ code: error.code, org0, org1 }, 'Error de credencial Firebird');
+        throw new AsignacionCredencialOrganicaError(org0, org1, error.code === 'FIREBIRD_CREDENCIAL_ORGANICA_NO_CONFIGURADA');
+      }
+      throw error;
+    }
+  }
+
+  async buscarAfiliados(q: string, org0: string, org1: string, limite = 50): Promise<AfiliadoFirebirdBusqueda[]> {
+    const limiteSeguro = Number.isFinite(limite) ? Math.max(1, Math.min(200, Math.trunc(limite))) : 50;
     const filtro = q.trim();
     const where = filtro
       ? `AND (
@@ -43,20 +58,22 @@ export class AsignacionesFirebirdService {
     const params: unknown[] = [org0, org1];
     if (filtro) params.push(filtro, filtro, filtro, filtro, filtro, filtro);
 
-    const rows = await executeTechnicalQuery(
-      `SELECT FIRST ${limite}
+    const rows = await this.consultar(
+      `SELECT FIRST ${limiteSeguro}
          p.INTERNO, p.CURP, p.RFC, p.NOEMPLEADO,
          p.NOMBRE, p.APELLIDO_PATERNO, p.APELLIDO_MATERNO,
-         o.SUELDO, o.PORCENTAJE, o.BC
+         o.SUELDO, o.PORCENTAJE, o.BC, o.ACTIVO
        FROM PERSONAL p
-       INNER JOIN ORG_PERSONAL o
+       INNER JOIN (
+         SELECT op.*, ROW_NUMBER() OVER (PARTITION BY op.INTERNO ORDER BY op.FECHA_MOV_ALT DESC) AS rn
+         FROM ORG_PERSONAL op
+         WHERE op.CLAVE_ORGANICA_0 = ? AND op.CLAVE_ORGANICA_1 = ? AND op.ACTIVO = 'A'
+       ) o
          ON o.INTERNO = p.INTERNO
-        AND o.CLAVE_ORGANICA_0 = ?
-        AND o.CLAVE_ORGANICA_1 = ?
-        AND o.ACTIVO IN ('A', 'L')
+         AND o.rn = 1
        ${where}
        ORDER BY p.APELLIDO_PATERNO, p.APELLIDO_MATERNO, p.NOMBRE`,
-      params
+      params, org0, org1
     );
 
     return rows.map((row: any) => ({
@@ -67,12 +84,13 @@ export class AsignacionesFirebirdService {
       nombre: texto(`${row.APELLIDO_PATERNO ?? ''} ${row.APELLIDO_MATERNO ?? ''} ${row.NOMBRE ?? ''}`.replace(/\s+/g, ' ')),
       sueldo: numero(row.SUELDO),
       porcentaje: numero(row.PORCENTAJE),
-      bc: texto(row.BC)
+      bc: texto(row.BC),
+      activoFirebird: texto(row.ACTIVO)
     }));
   }
 
   async getOrgPersonalActual(interno: number, org0: string, org1: string): Promise<DatosFirebird | null> {
-    const rows = await executeTechnicalQuery(
+    const rows = await this.consultar(
       `SELECT FIRST 1
          INTERNO, SUELDO, PORCENTAJE, BC, ACTIVO, FECHA_MOV_ALT
        FROM ORG_PERSONAL
@@ -81,7 +99,7 @@ export class AsignacionesFirebirdService {
          AND CLAVE_ORGANICA_1 = ?
          AND ACTIVO IN ('A', 'L')
        ORDER BY FECHA_MOV_ALT DESC`,
-      [interno, org0, org1]
+      [interno, org0, org1], org0, org1
     );
 
     const row = rows[0];
@@ -99,11 +117,4 @@ export class AsignacionesFirebirdService {
     };
   }
 
-  async existeInterno(interno: number): Promise<boolean> {
-    const rows = await executeTechnicalQuery(
-      'SELECT FIRST 1 INTERNO FROM PERSONAL WHERE INTERNO = ?',
-      [interno]
-    );
-    return rows.length > 0;
-  }
 }

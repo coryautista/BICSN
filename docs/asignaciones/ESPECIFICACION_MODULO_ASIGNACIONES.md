@@ -55,6 +55,58 @@ El módulo es **solo de Administración** (`requireAuth` + `requireRole('admin')
 
 ## 2. Endpoints
 
+### Búsqueda por orgánica — especificación 2026-11-04
+
+El 500 `DATABASE_ERROR` en 04/24 se debe a que la credencial técnica no tiene
+SELECT sobre PERSONAL ni ORG_PERSONAL. Todas las lecturas Firebird de este módulo
+usan `executeSafeQuery` con la credencial de `{ org0, org1 }`. No se modifican grants.
+La búsqueda parte de PERSONAL y ORG_PERSONAL en esa orgánica con `ACTIVO = 'A'`;
+excluir B–E es una decisión de negocio pendiente de revisión, sin parámetro nuevo.
+En 04/24 se observaron A=173, B=376, C=52, D=10, E=205; las 28 relaciones SQL
+activas observadas tenían categoría nula. Estos datos son contexto, no una prueba
+de esta implementación.
+
+Los internos encontrados se enriquecen en una sola consulta SQL Server a
+`afi.AfiliadoOrg`, `afi.Afiliado` y `afi.CategoriaPuestoOrg`, sin JOIN entre bases.
+Se consideran relaciones activas por interno y orgánica. Por interno:
+
+Las claves orgánicas 0 y 1 se recortan, convierten a mayúsculas y rellenan a
+dos caracteres antes de consultar ambas bases. Sin credencial Firebird activa
+para la orgánica se responde 503 `ASIGNACION_CREDENCIAL_ORGANICA`, solicitando
+contactar al DBA, sin recurrir a la credencial técnica. La búsqueda elige una
+sola fila activa de `ORG_PERSONAL` por interno, con la fecha de movimiento más
+reciente. Solo cuenta como categoría la fila que resuelve el JOIN con
+`CategoriaPuestoOrg`; una referencia inexistente se trata como sin categoría.
+El aviso MULTIPLE indica «más de una relación activa con categoría».
+
+| Estado | Condición | puedeAsignar |
+|---|---|---|
+| SIN_RELACION | ninguna fila | false |
+| SIN_CATEGORIA | filas sin categoría; seleccionar id más reciente | true |
+| CON_CATEGORIA | exactamente una fila con categoría | true |
+| MULTIPLE | más de una fila con categoría | false |
+
+El contrato agrega `activoFirebird`, `afiliadoOrgId`, `afiliadoId`, `folio`,
+`tieneRelacion`, `categoriaPuestoOrgId`, `categoria`, `nombreCategoria`,
+`estadoRelacion` y `puedeAsignar`; identificadores y datos de categoría ausentes
+son null. El límite solicitado por la pantalla es 200. El módulo no crea
+`AfiliadoOrg` ni `Afiliado` para establecer relaciones: SIN_RELACION se muestra
+solamente y el alta queda en el flujo de alta de afiliado. El flujo existente de
+movimientos CS se conserva sin cambios.
+
+### Bitácora de esta iteración (2026-11-04)
+
+Especificación registrada antes de implementar. Implementado: credencial por
+orgánica, filtro de búsqueda A, enriquecimiento SQL por lote y estados del contrato.
+`npm run build` del backend y `npm run typecheck`, `npx eslint` y `npm run build`
+del frontend finalizaron correctamente; el primer lint agotó 120 segundos y el
+reintento terminó sin salida. `git diff --check` terminó sin errores en ambos
+repositorios, con avisos de conversión LF a CRLF. No se ejecutó prueba HTTP
+autenticada, despliegue, escritura en base ni cambio de permisos. Pendiente validar
+la consulta y los estados con datos reales y decidir el tratamiento de B–E.
+El Zod del frontend requiere los campos nuevos: publicar backend antes del frontend
+o coordinadamente; el frontend nuevo no es compatible con el backend anterior.
+
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/v1/asignaciones/afiliados?q&org0&org1&limite` | Busca afiliados en Firebird (`PERSONAL` + `ORG_PERSONAL` activo) por interno, CURP, RFC o nombre. |
@@ -431,6 +483,16 @@ validó la resolución del scope antes de redesplegar.
   insumo manual para resolver las asociaciones antes de activar una versión.
 
 ## 8. Bitácora SDD
+
+### 2026-11-04 — Revisión de búsqueda y orgánicas
+
+Se especifican normalización uniforme, diagnóstico de credenciales, deduplicación
+de Firebird, categoría válida y aviso MULTIPLE. Pendientes: decidir el tratamiento
+de estatus B–E y agregar pruebas automatizadas; la consulta requiere validación
+con datos reales. Implementados los cambios y la limitación defensiva de resultados.
+Validación: compilación del backend y typecheck, lint y build del frontend correctos;
+`git diff --check` sin errores, con avisos LF/CRLF. No se ejecutaron pruebas HTTP,
+escrituras en base ni despliegue.
 
 ### 2026-11-04 — Reglas de negocio aprobadas
 

@@ -2,8 +2,18 @@ import {
   NotFoundError,
   ValidationError,
   BusinessRuleViolationError,
-  DatabaseError
+  DatabaseError,
+  DomainError
 } from '../../../utils/errors.js';
+
+export class AsignacionCredencialOrganicaError extends DomainError {
+  constructor(org0: string, org1: string, sinCredencial: boolean) {
+    super(sinCredencial
+      ? `La orgánica ${org0}/${org1} no tiene credencial Firebird configurada; contacte al DBA`
+      : `La configuración de credenciales Firebird para la orgánica ${org0}/${org1} no está disponible; contacte al DBA`,
+    'ASIGNACION_CREDENCIAL_ORGANICA', 503);
+  }
+}
 
 export class AsignacionNotFoundError extends NotFoundError {
   constructor(id: string | number, details?: any) {

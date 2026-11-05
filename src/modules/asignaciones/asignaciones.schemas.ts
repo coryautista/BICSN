@@ -1,16 +1,19 @@
 import { z } from 'zod';
+import { normalizarOrganica } from './domain/organica.js';
+
+const organicaSchema = z.string().trim().min(1).max(2).regex(/^[a-zA-Z0-9]+$/).transform(normalizarOrganica);
 
 export const BuscarAfiliadosQuerySchema = z.object({
   q: z.string().max(100).optional().default(''),
-  org0: z.string().length(2),
-  org1: z.string().length(2),
+  org0: organicaSchema,
+  org1: organicaSchema,
   limite: z.coerce.number().int().min(1).max(200).optional().default(50)
 });
 
 export const RelacionActualQuerySchema = z.object({
   interno: z.coerce.number().int().positive(),
-  org0: z.string().length(2),
-  org1: z.string().length(2)
+  org0: organicaSchema,
+  org1: organicaSchema
 });
 
 const fechaIsoValida = (valor: string): boolean => {
@@ -21,8 +24,8 @@ const fechaIsoValida = (valor: string): boolean => {
 
 export const AsignarCategoriaSchema = z.object({
   interno: z.number().int().positive(),
-  org0: z.string().length(2),
-  org1: z.string().length(2),
+  org0: organicaSchema,
+  org1: organicaSchema,
   categoriaPuestoOrgId: z.number().int().positive(),
   aplicarSueldoCategoria: z.boolean(),
   sueldoManual: z.number().positive().nullable().optional(),

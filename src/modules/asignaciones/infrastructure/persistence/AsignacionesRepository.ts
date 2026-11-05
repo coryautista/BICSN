@@ -15,6 +15,16 @@ export interface RelacionActivaRow {
   categoria: CategoriaAsignada | null;
 }
 
+export interface RelacionBusquedaRow {
+  interno: number;
+  afiliadoOrgId: number;
+  afiliadoId: number;
+  folio: number | null;
+  categoriaPuestoOrgId: number | null;
+  categoria: string | null;
+  nombreCategoria: string | null;
+}
+
 function mapearCategoria(row: any): CategoriaAsignada | null {
   if (!row || row.CategoriaPuestoOrgId === null || row.CategoriaPuestoOrgId === undefined) return null;
   return {
@@ -38,6 +48,30 @@ function mapearCategoria(row: any): CategoriaAsignada | null {
 export class AsignacionesRepository {
   constructor(private mssqlPool: ConnectionPool) {}
 
+  async findRelacionesBusqueda(internos: number[], org0: string, org1: string): Promise<RelacionBusquedaRow[]> {
+    if (internos.length === 0) return [];
+    const request = this.mssqlPool.request()
+      .input('org0', sql.VarChar(2), org0)
+      .input('org1', sql.VarChar(2), org1);
+    const parametros = [...new Set(internos)].map((interno, indice) => {
+      const nombre = `interno${indice}`;
+      request.input(nombre, sql.Int, interno);
+      return `@${nombre}`;
+    });
+    const result = await request.query<RelacionBusquedaRow>(`
+      SELECT ao.interno, ao.id AS afiliadoOrgId, ao.afiliadoId, a.folio,
+              cp.CategoriaPuestoOrgId AS categoriaPuestoOrgId,
+             cp.Categoria AS categoria, cp.NombreCategoria AS nombreCategoria
+      FROM afi.AfiliadoOrg ao
+      LEFT JOIN afi.Afiliado a ON a.id = ao.afiliadoId
+      LEFT JOIN afi.CategoriaPuestoOrg cp ON cp.CategoriaPuestoOrgId = ao.CategoriaPuestoOrgId
+      WHERE ao.activo = 1 AND ao.claveOrganica0 = @org0 AND ao.claveOrganica1 = @org1
+        AND ao.interno IN (${parametros.join(', ')})
+      ORDER BY ao.id DESC
+    `);
+    return result.recordset;
+  }
+
   async findRelacionActiva(
     interno: number,
     org0: string,
@@ -45,8 +79,8 @@ export class AsignacionesRepository {
   ): Promise<RelacionActivaRow[]> {
     const result = await this.mssqlPool.request()
       .input('interno', sql.Int, interno)
-      .input('org0', sql.VarChar(30), org0)
-      .input('org1', sql.VarChar(30), org1)
+      .input('org0', sql.VarChar(2), org0)
+      .input('org1', sql.VarChar(2), org1)
       .query(`
         SELECT
           ao.id AS AfiliadoOrgId,
@@ -73,7 +107,7 @@ export class AsignacionesRepository {
         ORDER BY
           -- Prioriza la fila que tiene puesto asignado (la afiliacion base) sobre las
           -- capturas de movimiento, que se crean sin categoria.
-          CASE WHEN ao.CategoriaPuestoOrgId IS NOT NULL THEN 0 ELSE 1 END,
+          CASE WHEN cp.CategoriaPuestoOrgId IS NOT NULL THEN 0 ELSE 1 END,
           ao.id DESC
       `);
 

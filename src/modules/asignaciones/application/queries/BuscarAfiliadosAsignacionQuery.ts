@@ -1,6 +1,9 @@
 import { AsignacionesFirebirdService } from '../../infrastructure/firebird/AsignacionesFirebirdService.js';
 import { AfiliadoBusqueda } from '../../domain/entities/Asignacion.js';
 import { AsignacionValidationError, AsignacionQueryError } from '../../domain/errors.js';
+import { AsignacionCredencialOrganicaError } from '../../domain/errors.js';
+import { normalizarOrganica } from '../../domain/organica.js';
+import { AsignacionesRepository, RelacionBusquedaRow } from '../../infrastructure/persistence/AsignacionesRepository.js';
 import pino from 'pino';
 
 const logger = pino({
@@ -9,7 +12,7 @@ const logger = pino({
 });
 
 export class BuscarAfiliadosAsignacionQuery {
-  constructor(private asignacionesFirebirdService: AsignacionesFirebirdService) {}
+  constructor(private asignacionesFirebirdService: AsignacionesFirebirdService, private asignacionesRepo: AsignacionesRepository) {}
 
   async execute(q: string, org0: string, org1: string, limite = 50): Promise<AfiliadoBusqueda[]> {
     if (!org0 || org0.trim().length === 0) {
@@ -26,14 +29,43 @@ export class BuscarAfiliadosAsignacionQuery {
     logger.info(logContext, 'Buscando afiliados en Firebird para asignación');
 
     try {
-      return await this.asignacionesFirebirdService.buscarAfiliados(
+      const clave0 = normalizarOrganica(org0);
+      const clave1 = normalizarOrganica(org1);
+      const afiliados = await this.asignacionesFirebirdService.buscarAfiliados(
         q,
-        org0.trim().padStart(2, '0'),
-        org1.trim().padStart(2, '0'),
+        clave0,
+        clave1,
         limite
       );
+      const relaciones = await this.asignacionesRepo.findRelacionesBusqueda(afiliados.map(a => a.interno), clave0, clave1);
+      const porInterno = new Map<number, RelacionBusquedaRow[]>();
+      for (const fila of relaciones) {
+        const filas = porInterno.get(fila.interno) ?? [];
+        filas.push(fila);
+        porInterno.set(fila.interno, filas);
+      }
+      return afiliados.map((afiliado): AfiliadoBusqueda => {
+        const filas = porInterno.get(afiliado.interno) ?? [];
+        const conCategoria = filas.filter(f => f.categoriaPuestoOrgId != null);
+        const elegida = conCategoria[0] ?? filas[0];
+        const estadoRelacion = filas.length === 0 ? 'SIN_RELACION'
+          : conCategoria.length === 0 ? 'SIN_CATEGORIA'
+          : conCategoria.length === 1 ? 'CON_CATEGORIA' : 'MULTIPLE';
+        return {
+          ...afiliado,
+          afiliadoOrgId: elegida ? Number(elegida.afiliadoOrgId) : null,
+          afiliadoId: elegida ? Number(elegida.afiliadoId) : null,
+          folio: elegida?.folio == null ? null : Number(elegida.folio),
+          tieneRelacion: filas.length > 0,
+          categoriaPuestoOrgId: elegida?.categoriaPuestoOrgId == null ? null : Number(elegida.categoriaPuestoOrgId),
+          categoria: elegida?.categoria ?? null,
+          nombreCategoria: elegida?.nombreCategoria ?? null,
+          estadoRelacion,
+          puedeAsignar: estadoRelacion === 'SIN_CATEGORIA' || estadoRelacion === 'CON_CATEGORIA'
+        };
+      });
     } catch (error: any) {
-      if (error instanceof AsignacionValidationError) throw error;
+      if (error instanceof AsignacionValidationError || error instanceof AsignacionCredencialOrganicaError) throw error;
       logger.error({ ...logContext, error: error.message }, 'Error al buscar afiliados');
       throw new AsignacionQueryError('Error al buscar afiliados', { originalError: error.message });
     }

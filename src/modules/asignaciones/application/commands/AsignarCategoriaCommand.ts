@@ -23,6 +23,8 @@ import {
 } from '../../../afiliado/domain/services/MovimientoFechaPolicy.js';
 import { resolverSueldoFirebirdCategoriaPuesto } from '../../../afiliado/domain/services/SueldoCategoriaPuestoPolicy.js';
 import { randomUUID } from 'node:crypto';
+import { AsignacionCredencialOrganicaError } from '../../domain/errors.js';
+import { normalizarOrganica } from '../../domain/organica.js';
 import {
   validarMovimientoUnicoEnPeriodo,
   validarMovimientoAntesDeTxt
@@ -108,8 +110,8 @@ export class AsignarCategoriaCommand {
     logger.info(logContext, 'Asignando categoría de puesto');
 
     try {
-      const org0 = input.org0.trim().padStart(2, '0');
-      const org1 = input.org1.trim().padStart(2, '0');
+      const org0 = normalizarOrganica(input.org0);
+      const org1 = normalizarOrganica(input.org1);
 
       // 1. Relación activa en SQL Server: solo por interno + orgánica.
       const filas = await this.asignacionesRepo.findRelacionActiva(input.interno, org0, org1);
@@ -553,7 +555,7 @@ export class AsignarCategoriaCommand {
     } catch (error: any) {
       if (error instanceof AsignacionNotFoundError ||
           error instanceof AsignacionValidationError ||
-          error instanceof AsignacionConflictError) {
+          error instanceof AsignacionConflictError || error instanceof AsignacionCredencialOrganicaError) {
         throw error;
       }
       if (error instanceof Error && error.message.startsWith('MOVIMIENTO_')) {
