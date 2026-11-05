@@ -808,8 +808,7 @@ export class AsignacionesRepository {
       .input('movimientoId', sql.Int, movimientoId)
       .query(`
         UPDATE afi.AfiliadoOrgVigenteCategoriaHistorico
-        SET Estado = 'AUTORIZADO',
-            UpdatedAt = SYSUTCDATETIME()
+        SET Estado = 'AUTORIZADO'
         WHERE MovimientoId = @movimientoId
           AND Estado = 'PENDIENTE';
         SELECT @@ROWCOUNT AS afectadas;

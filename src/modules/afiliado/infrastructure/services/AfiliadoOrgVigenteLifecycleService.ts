@@ -188,9 +188,7 @@ export async function consumirCategoriasAutorizadas(
       )
       UPDATE hist
       SET hist.Estado = 'EFECTIVA',
-          hist.FechaEfectivaAplicada = SYSUTCDATETIME(),
-          hist.UpdatedAt = SYSUTCDATETIME(),
-          hist.UpdatedBy = @actor
+          hist.FechaEfectivaAplicada = SYSUTCDATETIME()
       FROM afi.AfiliadoOrgVigenteCategoriaHistorico hist
       INNER JOIN h ON h.AfiliadoOrgCategoriaHistoricoId = hist.AfiliadoOrgCategoriaHistoricoId AND h.rn = 1;
 
