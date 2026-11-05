@@ -588,3 +588,18 @@ escrituras en base ni despliegue.
 - Producción permanece saludable y sin cambios. Durante el arranque se observó un
   error transitorio de apertura Firebird; no se modificó la base ni sus permisos.
   La API detallada confirma ahora conexión Firebird saludable.
+
+### 2026-11-05 — Búsqueda con estados de relación publicada en Calidad
+
+- Backend commit `55dbd09`, artefacto
+  `BICSN-calidad-20261105T023640Z.tar.gz`; el flujo `subir.bat calidad` terminó con
+  `CALIDAD_ONLY_DEPLOY_OK`.
+- Frontend commit `9762738`, artefacto
+  `ISS-F-Administrador-deploy-20261104-2039.rar`; `generar-deploy-rar.bat calidad`
+  terminó correctamente.
+- Consulta de solo lectura para 04/24: 171 afiliados `ACTIVO='A'`, con 7
+  `SIN_CATEGORIA` y 164 `SIN_RELACION`. No se encontraron `CON_CATEGORIA` ni
+  `MULTIPLE` en el resultado actual.
+- `/health/detailed` responde 200 con SQL Server, Firebird y dependencias saludables;
+  la ruta protegida de relación responde 401 sin token. Producción conserva el
+  contenedor anterior. No se hicieron escrituras en bases de datos.
