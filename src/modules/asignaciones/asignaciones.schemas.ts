@@ -34,7 +34,8 @@ export const AsignarCategoriaSchema = z.object({
     .string()
     .refine(fechaIsoValida, 'La fecha debe ser una fecha real con formato YYYY-MM-DD'),
   motivo: z.string().min(5).max(500),
-  confirmarMovimiento: z.boolean().optional()
+  confirmarMovimiento: z.boolean().optional(),
+  esAltaCambioEntidad: z.boolean().optional()
 });
 
 export const MovimientoIdParamSchema = z.object({

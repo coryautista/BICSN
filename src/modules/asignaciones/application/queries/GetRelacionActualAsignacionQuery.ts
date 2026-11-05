@@ -20,7 +20,7 @@ const logger = pino({
   level: process.env.LOG_LEVEL || 'info'
 });
 
-const TOLERANCIA = 0.01;
+const TOLERANCIA_DECIMAL = 10000;
 
 function comparar(
   campo: DiferenciaCampo['campo'],
@@ -28,7 +28,11 @@ function comparar(
   firebird: number | string | null
 ): boolean {
   if (typeof sql === 'number' && typeof firebird === 'number') {
-    return Math.abs(sql - firebird) <= TOLERANCIA;
+    // M6: importes en centavos (comparación simétrica); porcentajes a la
+    // precisión DECIMAL(9,4).
+    return campo === 'sueldo'
+      ? Math.round((sql + Number.EPSILON) * 100) === Math.round((firebird + Number.EPSILON) * 100)
+      : Math.round(sql * TOLERANCIA_DECIMAL) === Math.round(firebird * TOLERANCIA_DECIMAL);
   }
   return String(sql ?? '').trim().toUpperCase() === String(firebird ?? '').trim().toUpperCase();
 }
@@ -41,6 +45,21 @@ function resolverRelacionUnica(
 ): RelacionActivaRow {
   if (filas.length === 0) {
     throw new AsignacionNotFoundError(`interno=${interno} ${org0}/${org1}`);
+  }
+  const organicas = new Set(
+    filas.map((fila) => [
+      fila.relacion.claveOrganica0,
+      fila.relacion.claveOrganica1,
+      fila.relacion.claveOrganica2,
+      fila.relacion.claveOrganica3,
+    ].map((valor) => String(valor ?? '').trim().toUpperCase()).join('|')),
+  );
+  if (organicas.size > 1) {
+    throw new AsignacionConflictError(
+      `Existen varias relaciones activas para el interno ${interno} en ${org0}/${org1} que difieren en la orgánica 2/3. ` +
+      'La relación debe resolverse por la orgánica completa; no se elige una fila en silencio.',
+      { organicas: [...organicas] },
+    );
   }
   const conCategoria = filas.filter((fila) => fila.categoria !== null);
   if (conCategoria.length > 1) {
@@ -82,20 +101,60 @@ export class GetRelacionActualAsignacionQuery {
         org0Padded,
         org1Padded
       );
-      const relacionRow = resolverRelacionUnica(filas, interno, org0Padded, org1Padded);
+      // Sin relación previa se devuelve una relación vacía para que la pantalla
+      // pueda mostrar el formulario y crear únicamente la relación vigente.
+      let relacionRow: RelacionActivaRow;
+      if (filas.length === 0) {
+        const afiliado = await this.asignacionesRepo.findAfiliadoUnicoPorInterno(interno);
+        relacionRow = {
+          relacion: {
+            afiliadoOrgVigenteId: 0,
+            afiliadoOrgId: null,
+            afiliadoId: afiliado?.afiliadoId ?? null,
+            folio: afiliado?.folio ?? null,
+            interno,
+            curp: afiliado?.curp ?? null,
+            rfc: afiliado?.rfc ?? null,
+            nombre: afiliado?.nombre ?? null,
+            claveOrganica0: org0Padded,
+            claveOrganica1: org1Padded,
+            claveOrganica2: null,
+            claveOrganica3: null,
+            sueldo: null,
+            porcentaje: null,
+            bc: null,
+            otrasPrestaciones: null,
+            quinquenios: null,
+            activo: false,
+          },
+          categoria: null,
+        };
+      } else {
+        relacionRow = resolverRelacionUnica(filas, interno, org0Padded, org1Padded);
+      }
 
       const hoy = new Date().toISOString().split('T')[0];
-      const [historico, firebird, categoriasDisponibles, movimientoPendiente] = await Promise.all([
-        this.asignacionesRepo.findHistorico(relacionRow.relacion.afiliadoOrgId),
+      const categoriasDisponiblesPromise = filas.length === 0
+        ? this.asignacionesRepo.findCategoriasDisponiblesParaNuevaRelacion(org0Padded, org1Padded, hoy)
+        : this.asignacionesRepo.findCategoriasDisponibles(
+            org0Padded,
+            org1Padded,
+            relacionRow.relacion.claveOrganica2 ?? null,
+            relacionRow.relacion.claveOrganica3 ?? null,
+            hoy
+          );
+      const [
+        historico,
+        firebird,
+        categoriasDisponibles,
+        movimientoPendiente,
+        categoriaPendiente,
+      ] = await Promise.all([
+        this.asignacionesRepo.findHistorico(relacionRow.relacion.afiliadoOrgVigenteId),
         this.asignacionesFirebirdService.getOrgPersonalActual(interno, org0Padded, org1Padded),
-        this.asignacionesRepo.findCategoriasDisponibles(
-          org0Padded,
-          org1Padded,
-          relacionRow.relacion.claveOrganica2 ?? null,
-          relacionRow.relacion.claveOrganica3 ?? null,
-          hoy
-        ),
-        this.asignacionesRepo.findMovimientoPendiente(relacionRow.relacion.afiliadoId)
+        categoriasDisponiblesPromise,
+        this.asignacionesRepo.findMovimientoPendiente(relacionRow.relacion.afiliadoId),
+        this.asignacionesRepo.findCategoriaPendiente(relacionRow.relacion.afiliadoOrgVigenteId)
       ]);
 
       let diferencias: DiferenciaCampo[] = [];
@@ -153,7 +212,8 @@ export class GetRelacionActualAsignacionQuery {
         categoriasDisponibles,
         requiereMovimiento,
         baseCalculable,
-        movimientoPendiente
+        movimientoPendiente,
+        categoriaPendiente
       };
     } catch (error: any) {
       if (error instanceof AsignacionNotFoundError ||

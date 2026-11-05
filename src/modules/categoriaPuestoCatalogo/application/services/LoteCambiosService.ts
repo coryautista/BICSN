@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { connectDatabase, sql } from '../../../../db/mssql.js';
-import { executeTechnicalQuery } from '../../../../db/firebird.js';
+import { executeSafeQuery } from '../../../../db/firebird.js';
 import { CatalogoPuestoRepository } from '../../infrastructure/persistence/CatalogoPuestoRepository.js';
 import {
   CatalogoPuestoConflictError,
@@ -41,17 +42,21 @@ export class LoteCambiosService {
       .input('id', sql.BigInt, catalogoId)
       .query(`
           SELECT
-            ao.id AS AfiliadoOrgId, ao.afiliadoId, ao.interno, a.folio,
-          ao.sueldo AS SueldoActual, ao.porcentaje AS PorcentajeActual, ao.bc AS BcActual,
+            v.AfiliadoOrgVigenteId,
+            v.AfiliadoOrgIdOrigen AS AfiliadoOrgId,
+            v.AfiliadoId AS afiliadoId, v.Interno AS interno, a.folio,
+          v.SueldoBrutoMensual AS SueldoActual, v.Porcentaje AS PorcentajeActual, v.Bc AS BcActual,
           a.curp, a.rfc,
           LTRIM(RTRIM(CONCAT(a.nombre, ' ', a.apellidoPaterno, ' ', a.apellidoMaterno))) AS Nombre,
           cp.CategoriaPuestoOrgId, cp.Categoria, cp.NombreCategoria,
           cp.IngresoBrutoMensual, cp.Porcentaje AS CatPorcentaje, cp.BaseConfianza
-        FROM afi.AfiliadoOrg ao
-        INNER JOIN afi.Afiliado a ON a.id = ao.afiliadoId
-        INNER JOIN afi.CategoriaPuestoOrg cp ON cp.CategoriaPuestoOrgId = ao.CategoriaPuestoOrgId
-        WHERE cp.CategoriaPuestoCatalogoId = @id AND ao.activo = 1
-        ORDER BY cp.Categoria, ao.interno
+        FROM afi.AfiliadoOrgVigente v
+        INNER JOIN afi.Afiliado a ON a.id = v.AfiliadoId
+        INNER JOIN afi.CategoriaPuestoOrg cp ON cp.CategoriaPuestoOrgId = v.CategoriaPuestoOrgId
+        WHERE cp.CategoriaPuestoCatalogoId = @id
+          AND v.Estado = 'ACTIVA'
+          AND v.AfiliadoOrgIdOrigen IS NOT NULL
+        ORDER BY cp.Categoria, v.Interno
       `);
     const afiliaciones = result.recordset;
 
@@ -63,7 +68,9 @@ export class LoteCambiosService {
     const firebird = new Map<number, any>();
     if (internos.length > 0) {
       const placeholders = internos.map(() => '?').join(',');
-      const rows = await executeTechnicalQuery(
+      // I8: consulta con la credencial de la orgánica del catálogo vía
+      // executeSafeQuery; ya no usa la credencial técnica.
+      const rows = await executeSafeQuery(
         `SELECT INTERNO, SUELDO, PORCENTAJE, BC, ACTIVO
          FROM ORG_PERSONAL
          WHERE INTERNO IN (${placeholders})
@@ -71,6 +78,8 @@ export class LoteCambiosService {
            AND CLAVE_ORGANICA_1 = ?
            AND ACTIVO IN ('A','L')`,
         [...internos, catalogo.org0, catalogo.org1],
+        undefined,
+        { org0: catalogo.org0, org1: catalogo.org1 },
       );
       for (const row of rows as any[]) {
         firebird.set(Number(row.INTERNO), row);
@@ -100,6 +109,7 @@ export class LoteCambiosService {
         interno,
         afiliadoId: Number(row.afiliadoId),
         afiliadoOrgId: Number(row.AfiliadoOrgId),
+        afiliadoOrgVigenteId: Number(row.AfiliadoOrgVigenteId),
         folio: row.folio ?? null,
         curp: row.curp ?? null,
         nombre: row.Nombre ?? null,
@@ -238,8 +248,8 @@ export class LoteCambiosService {
 
     const pool = await connectDatabase();
     const transaction = pool.transaction();
-    await transaction.begin();
     try {
+      await transaction.begin();
       let aplicados = 0;
       let movimientos = 0;
       let omitidos = 0;
@@ -282,7 +292,18 @@ export class LoteCambiosService {
           anio,
         });
 
-        await this.actualizarRelacion(transaction, fila, decision);
+        const actualizadas = await this.actualizarRelacion(
+          transaction,
+          fila,
+          decision,
+          actor ?? 'SISTEMA'
+        );
+        if (actualizadas !== 1) {
+          throw new CatalogoPuestoConflictError(
+            `No se pudo actualizar la relación vigente del interno ${decision.interno}; cambió durante el lote.`,
+            { interno: decision.interno, afiliadoOrgVigenteId: fila.afiliadoOrgVigenteId }
+          );
+        }
         aplicados += 1;
 
         const movimientoResult = await transaction.request()
@@ -348,12 +369,57 @@ export class LoteCambiosService {
               @bcAnterior, @bcNuevo, @fechaEfectiva
             );
           `);
+
+        const historicoResult = await transaction.request()
+          .input('operacionUuid', sql.UniqueIdentifier, randomUUID())
+          .input('afiliadoOrgVigenteId', sql.BigInt, fila.afiliadoOrgVigenteId)
+          .input('categoriaAnterior', sql.BigInt, fila.categoriaPuestoOrgId)
+          .input('categoriaNueva', sql.BigInt, fila.categoriaPuestoOrgId)
+          .input('sueldoAnterior', sql.Decimal(18, 2), fila.sueldoActual)
+          .input('sueldoNuevo', sql.Decimal(18, 2), decision.sueldo ?? null)
+          .input('porcentajeAnterior', sql.Decimal(9, 4), fila.porcentajeActual)
+          .input('porcentajeNuevo', sql.Decimal(9, 4), decision.porcentaje ?? null)
+          .input('bcAnterior', sql.VarChar(30), fila.bcActual)
+          .input('bcNuevo', sql.VarChar(30), decision.bc ?? null)
+          .input('fechaEfectiva', sql.Date, new Date(`${fechaMovimiento}T00:00:00Z`))
+          .input('movimientoId', sql.Int, movimientoId)
+          .input('motivo', sql.NVarChar(500), decision.motivo.slice(0, 500))
+          .input('actor', sql.NVarChar(100), actor ?? 'SISTEMA')
+          .query(`
+            INSERT INTO afi.AfiliadoOrgVigenteCategoriaHistorico (
+              OperacionUuid, AfiliadoOrgVigenteId,
+              CategoriaPuestoOrgIdAnterior, CategoriaPuestoOrgIdNuevo,
+              CategoriaPuestoCatalogoIdAnterior, CategoriaPuestoCatalogoIdNuevo,
+              SueldoBrutoMensualAnterior, SueldoBrutoMensualNuevo,
+              PorcentajeAnterior, PorcentajeNuevo,
+              BcAnterior, BcNuevo,
+              FechaEfectiva, Estado, MovimientoId, Motivo, CreatedBy
+            )
+            SELECT
+              @operacionUuid, @afiliadoOrgVigenteId,
+              @categoriaAnterior, @categoriaNueva,
+              cp.CategoriaPuestoCatalogoId, cp.CategoriaPuestoCatalogoId,
+              @sueldoAnterior, @sueldoNuevo,
+              @porcentajeAnterior, @porcentajeNuevo,
+              @bcAnterior, @bcNuevo,
+              @fechaEfectiva, 'PENDIENTE', @movimientoId, @motivo, @actor
+            FROM afi.CategoriaPuestoOrg cp
+            WHERE cp.CategoriaPuestoOrgId = @categoriaNueva;
+            SELECT @@ROWCOUNT AS insertadas;
+          `);
+
+        if (Number(historicoResult.recordset[0]?.insertadas ?? 0) !== 1) {
+          throw new CatalogoPuestoConflictError(
+            `No se pudo registrar el histórico PENDIENTE del interno ${decision.interno}.`,
+            { movimientoId, afiliadoOrgVigenteId: fila.afiliadoOrgVigenteId }
+          );
+        }
       }
 
       await transaction.commit();
       return { aplicados, movimientos, omitidos };
     } catch (error: any) {
-      await transaction.rollback();
+      await transaction.rollback().catch(() => undefined);
       if (
         error instanceof CatalogoPuestoValidationError ||
         error instanceof CatalogoPuestoConflictError ||
@@ -370,19 +436,39 @@ export class LoteCambiosService {
   private async actualizarRelacion(
     executor: { request: () => any },
     fila: FilaLote,
-    decision: DecisionLote
+    decision: DecisionLote,
+    actor: string
   ): Promise<number> {
     const result = await executor.request()
-      .input('id', sql.BigInt, fila.afiliadoOrgId)
+      .input('id', sql.BigInt, fila.afiliadoOrgVigenteId)
       .input('sueldo', sql.Decimal(18, 2), decision.sueldo ?? null)
       .input('porcentaje', sql.Decimal(9, 4), decision.porcentaje ?? null)
       .input('bc', sql.VarChar(30), decision.bc ?? null)
+      .input('sueldoAnterior', sql.Decimal(18, 2), fila.sueldoActual)
+      .input('porcentajeAnterior', sql.Decimal(9, 4), fila.porcentajeActual)
+      .input('bcAnterior', sql.VarChar(30), fila.bcActual)
+      .input('actor', sql.NVarChar(100), actor)
       .query(`
-        UPDATE afi.AfiliadoOrg
-        SET sueldo = @sueldo, porcentaje = @porcentaje, bc = @bc
-        WHERE id = @id;
-        SELECT id FROM afi.AfiliadoOrg WHERE id = @id;
+        DECLARE @afectadas INT = 0;
+        EXEC sys.sp_set_session_context @key = N'CategoriaPuestoVigenteSkipHistorico', @value = 1;
+
+        UPDATE afi.AfiliadoOrgVigente
+        SET SueldoBrutoMensual = @sueldo,
+            Porcentaje = @porcentaje,
+            Bc = @bc,
+            UpdatedAt = SYSUTCDATETIME(),
+            UpdatedBy = @actor
+        WHERE AfiliadoOrgVigenteId = @id
+          AND Estado = 'ACTIVA'
+          AND ABS(ISNULL(SueldoBrutoMensual, 0) - ISNULL(@sueldoAnterior, 0)) <= 0.01
+          AND ABS(ISNULL(Porcentaje, 0) - ISNULL(@porcentajeAnterior, 0)) <= 0.01
+          AND ISNULL(UPPER(LTRIM(RTRIM(Bc))), '') = ISNULL(UPPER(LTRIM(RTRIM(@bcAnterior))), '');
+
+        SET @afectadas = @@ROWCOUNT;
+        EXEC sys.sp_set_session_context @key = N'CategoriaPuestoVigenteSkipHistorico', @value = NULL;
+
+        SELECT @afectadas AS actualizadas;
       `);
-    return Number(result.recordset[0]?.id ?? fila.afiliadoOrgId);
+    return Number(result.recordset[0]?.actualizadas ?? result.rowsAffected[0] ?? 0);
   }
 }

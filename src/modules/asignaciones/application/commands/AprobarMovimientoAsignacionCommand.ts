@@ -243,13 +243,17 @@ export class AprobarMovimientoAsignacionCommand {
         const estado = await transaction.request()
           .input('movimientoId', sql.Int, input.movimientoId)
           .query(`
-            SELECT estatus
+            SELECT tipoMovimientoId, estatus
             FROM afi.Movimiento WITH (UPDLOCK, ROWLOCK)
             WHERE id = @movimientoId
           `);
         const filaEstado = estado.recordset[0];
         if (!filaEstado) {
           throw new AsignacionNotFoundError(`movimiento=${input.movimientoId}`);
+        }
+        // M7: el tipo se revalida dentro de la transacción, no solo al cargar.
+        if (Number(filaEstado.tipoMovimientoId) !== MOVIMIENTO_TIPO.CAMBIO_SUELDO) {
+          throw new AsignacionConflictError('El movimiento no es de cambio de sueldo (tipo 5).');
         }
         if (String(filaEstado.estatus ?? '').trim() !== 'A') {
           throw new AsignacionConflictError('El movimiento ya no está pendiente de aprobación.');
@@ -332,13 +336,15 @@ export class AprobarMovimientoAsignacionCommand {
             // O2: reconciliar AfiliadoOrg con el snapshot objetivo usando el
             // contexto de trigger, SIN volver a llamar a Firebird (la base ya
             // coincide). Se exige @@ROWCOUNT = 1.
-            await this.actualizarAfiliadoOrgDesdeDetalle(
+            await this.actualizarVigenteDesdeDetalle(
               transaction,
+              afiliadoOrg,
               detalle,
               bcIdempotente,
               fechaEfectiva,
               motivo,
               actor,
+              input.movimientoId,
             );
             await transaction.commit();
             logger.info(
@@ -428,13 +434,15 @@ export class AprobarMovimientoAsignacionCommand {
 
         const bcFinal = resolverBaseConfianza(detalle.bcNuevo, afiliadoOrg.bc);
 
-        await this.actualizarAfiliadoOrgDesdeDetalle(
+        await this.actualizarVigenteDesdeDetalle(
           transaction,
+          afiliadoOrg,
           detalle,
           bcFinal,
           fechaEfectiva,
           motivo,
           actor,
+          input.movimientoId,
         );
 
         const datosFirebird: DatosMovimientoFirebird = {
@@ -626,6 +634,24 @@ export class AprobarMovimientoAsignacionCommand {
         if (afectadas !== 1) {
           throw new AsignacionConflictError('El movimiento ya no está pendiente de aprobación.');
         }
+
+        // Marcar el histórico PENDIENTE como RECHAZADA (la vigente no cambia).
+        // M1: limpiar las banderas de sesión también al inicio del flujo.
+        await this.asignacionesRepo.setVigenteSkipHistorico(transaction, false);
+        await this.asignacionesRepo.setHistoricoAllowApply(transaction, false);
+        await this.asignacionesRepo.setHistoricoAllowApply(transaction, true);
+        try {
+          const marcadas = await this.asignacionesRepo.marcarHistoricoRechazada(transaction, input.movimientoId);
+          if (marcadas === 0) {
+            logger.warn(
+              { movimientoId: input.movimientoId },
+              'No se marcó ningún histórico PENDIENTE como RECHAZADA; el movimiento se rechazó igualmente',
+            );
+          }
+        } finally {
+          await this.asignacionesRepo.setHistoricoAllowApply(transaction, false);
+        }
+
         await transaction.commit();
       } catch (error: unknown) {
         try {
@@ -707,20 +733,28 @@ export class AprobarMovimientoAsignacionCommand {
   }
 
   /**
-   * O2: UPDATE de afi.AfiliadoOrg con el snapshot objetivo del detalle, con
-   * contexto de trigger y exigencia de @@ROWCOUNT = 1. Se usa en la aplicación
-   * normal y en la reconciliación de la ruta idempotente (sin llamar a
-   * Firebird de nuevo). B3: UPDATE en request separado y @@ROWCOUNT explícito;
-   * M4: las condiciones del estado previo también viajan en el WHERE.
+   * O2: UPDATE de afi.AfiliadoOrgVigente con el snapshot objetivo del detalle,
+   * con contexto de trigger y exigencia de @@ROWCOUNT = 1. Se usa en la
+   * aplicación normal y en la reconciliación de la ruta idempotente (sin llamar
+   * a Firebird de nuevo). El trigger de la vigente se omite para no duplicar el
+   * histórico; después se marca EFECTIVA la fila PENDIENTE del movimiento.
    */
-  private async actualizarAfiliadoOrgDesdeDetalle(
+  private async actualizarVigenteDesdeDetalle(
     transaction: Transaction,
+    afiliadoOrg: AfiliadoOrgBasico,
     detalle: NonNullable<MovimientoConDetalle['detalle']>,
     bcFinal: 'B' | 'C',
     fechaEfectiva: Date,
     motivo: string,
     actor: string,
+    movimientoId: number,
   ): Promise<void> {
+    if (detalle.categoriaPuestoOrgIdNuevo === null || detalle.sueldoNuevo === null || detalle.porcentajeNuevo === null) {
+      throw new AsignacionConflictError(
+        'El detalle del movimiento no tiene el snapshot objetivo completo para aplicar la relación vigente.',
+      );
+    }
+
     await this.asignacionesRepo.setCategoriaPuestoContext(transaction, {
       fechaEfectiva,
       motivo,
@@ -728,35 +762,32 @@ export class AprobarMovimientoAsignacionCommand {
       operacionUuid: randomUUID(),
     });
 
+    // M1: las banderas viajan en la conexión del pool; se limpian al inicio y
+    // en el finally, no solo al final.
+    await this.asignacionesRepo.setVigenteSkipHistorico(transaction, false);
+    await this.asignacionesRepo.setHistoricoAllowApply(transaction, false);
+
     let afectadas = 0;
     try {
-      const actualizacion = await transaction.request()
-        .input('afiliadoOrgId', sql.BigInt, detalle.afiliadoOrgId)
-        .input('categoriaPuestoOrgId', sql.BigInt, detalle.categoriaPuestoOrgIdNuevo)
-        .input('sueldo', sql.Decimal(18, 2), detalle.sueldoNuevo)
-        .input('porcentaje', sql.Decimal(9, 4), detalle.porcentajeNuevo)
-        .input('bc', sql.VarChar(30), bcFinal)
-        .input('interno', sql.Int, detalle.internoSnapshot)
-        .input('categoriaAnterior', sql.BigInt, detalle.categoriaPuestoOrgIdAnterior)
-        .input('sueldoAnterior', sql.Decimal(18, 2), detalle.sueldoAnterior)
-        .input('porcentajeAnterior', sql.Decimal(9, 4), detalle.porcentajeAnterior)
-        .query(`
-          UPDATE afi.AfiliadoOrg
-          SET CategoriaPuestoOrgId = @categoriaPuestoOrgId,
-              sueldo = @sueldo,
-              porcentaje = @porcentaje,
-              bc = @bc
-          WHERE id = @afiliadoOrgId
-            AND activo = 1
-            AND ISNULL(interno, -1) = @interno
-            AND ISNULL(CategoriaPuestoOrgId, 0) = ISNULL(@categoriaAnterior, 0)
-            AND ABS(ISNULL(sueldo, 0) - ISNULL(@sueldoAnterior, 0)) <= 0.01
-            AND ABS(ISNULL(porcentaje, 0) - ISNULL(@porcentajeAnterior, 0)) <= 0.01;
-          SELECT @@ROWCOUNT AS afectadas;
-        `);
-      afectadas = Number(
-        actualizacion.recordset[0]?.afectadas ?? actualizacion.rowsAffected[0] ?? 0
-      );
+      await this.asignacionesRepo.setVigenteSkipHistorico(transaction, true);
+      try {
+        afectadas = await this.asignacionesRepo.updateVigenteCategoria(transaction, {
+          afiliadoOrgVigenteId: afiliadoOrg.afiliadoOrgVigenteId,
+          categoriaPuestoOrgId: detalle.categoriaPuestoOrgIdNuevo,
+          sueldoBrutoMensual: detalle.sueldoNuevo,
+          porcentaje: detalle.porcentajeNuevo,
+          bc: bcFinal,
+          actor,
+          esperado: {
+            categoriaPuestoOrgId: detalle.categoriaPuestoOrgIdAnterior,
+            sueldoBrutoMensual: detalle.sueldoAnterior,
+            porcentaje: detalle.porcentajeAnterior,
+            bc: detalle.bcAnterior,
+          },
+        });
+      } finally {
+        await this.asignacionesRepo.setVigenteSkipHistorico(transaction, false);
+      }
     } catch (error: unknown) {
       if (esErrorTriggerCategoria(error)) {
         throw new AsignacionConflictError(
@@ -771,9 +802,26 @@ export class AprobarMovimientoAsignacionCommand {
 
     if (afectadas !== 1) {
       throw new AsignacionConflictError(
-        'La relación del afiliado cambió durante la aprobación; no se aplicó el movimiento.',
-        { afiliadoOrgId: detalle.afiliadoOrgId, afectadas },
+        'La relación vigente del afiliado cambió durante la aprobación; no se aplicó el movimiento.',
+        {
+          afiliadoOrgId: detalle.afiliadoOrgId,
+          afiliadoOrgVigenteId: afiliadoOrg.afiliadoOrgVigenteId,
+          afectadas,
+        },
       );
+    }
+
+    await this.asignacionesRepo.setHistoricoAllowApply(transaction, true);
+    try {
+      const marcadas = await this.asignacionesRepo.marcarHistoricoEfectiva(transaction, movimientoId);
+      if (marcadas === 0) {
+        logger.warn(
+          { movimientoId, afiliadoOrgVigenteId: afiliadoOrg.afiliadoOrgVigenteId },
+          'No se marcó ningún histórico PENDIENTE como EFECTIVA; la relación vigente sí se actualizó',
+        );
+      }
+    } finally {
+      await this.asignacionesRepo.setHistoricoAllowApply(transaction, false);
     }
   }
 

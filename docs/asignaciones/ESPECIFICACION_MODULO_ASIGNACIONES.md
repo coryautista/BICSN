@@ -81,7 +81,7 @@ El aviso MULTIPLE indica «más de una relación activa con categoría».
 
 | Estado | Condición | puedeAsignar |
 |---|---|---|
-| SIN_RELACION | ninguna fila | false |
+| SIN_RELACION | ninguna fila | true |
 | SIN_CATEGORIA | filas sin categoría; seleccionar id más reciente | true |
 | CON_CATEGORIA | exactamente una fila con categoría | true |
 | MULTIPLE | más de una fila con categoría | false |
@@ -89,10 +89,14 @@ El aviso MULTIPLE indica «más de una relación activa con categoría».
 El contrato agrega `activoFirebird`, `afiliadoOrgId`, `afiliadoId`, `folio`,
 `tieneRelacion`, `categoriaPuestoOrgId`, `categoria`, `nombreCategoria`,
 `estadoRelacion` y `puedeAsignar`; identificadores y datos de categoría ausentes
-son null. El límite solicitado por la pantalla es 200. El módulo no crea
-`AfiliadoOrg` ni `Afiliado` para establecer relaciones: SIN_RELACION se muestra
-solamente y el alta queda en el flujo de alta de afiliado. El flujo existente de
-movimientos CS se conserva sin cambios.
+son null. El límite solicitado por la pantalla es 200. **Regla de negocio
+confirmada (2026-11-04):** para `SIN_RELACION` el módulo permite asignar la
+categoría creando únicamente la fila de `afi.AfiliadoOrgVigente`; no crea ni
+duplica `afi.Afiliado` ni `afi.AfiliadoOrg` y no genera un alta. `AfiliadoId` de
+la relación vigente puede quedar `NULL` cuando `afi.Afiliado` no tiene una fila
+inequívoca por interno. `relacion-actual` devuelve una relación vacía con las
+categorías disponibles para ese caso. El flujo existente de movimientos CS se
+conserva sin cambios.
 
 ### Bitácora de esta iteración (2026-11-04)
 
@@ -116,7 +120,10 @@ o coordinadamente; el frontend nuevo no es compatible con el backend anterior.
 | POST | `/v1/asignaciones/movimientos/:movimientoId/rechazar` | Rechaza un movimiento CS pendiente: estatus `C` sin tocar `afi.AfiliadoOrg`. Serializado con la aprobación (bloqueo del movimiento dentro de la transacción); responde 409 si Firebird ya refleja el cambio objetivo. |
 
 > La relación activa se resuelve **solo** por `interno` + `org0` + `org1` + activo.
-> `curp` y `rfc` no se aceptan como entrada; solo se devuelven como dato informativo.
+> Si hay varias filas `ACTIVA` que solo difieren en `org2`/`org3`, se responde 409
+> indicando que la relación debe resolverse por la orgánica completa; no se elige
+> una fila en silencio. `curp` y `rfc` no se aceptan como entrada; solo se devuelven
+> como dato informativo.
 
 > **m5 — base no calculable**: cuando el bruto o el porcentaje de la relación no
 > permiten calcular la base de cotización, `relacion-actual` no compara sueldo
@@ -178,10 +185,17 @@ Respuesta (extracto):
 
 1. **Resolución de la afiliación**: se resuelve **exclusivamente** por
    `interno` + `claveOrganica0` + `claveOrganica1` + `activo = 1` en
-   `afi.AfiliadoOrg`. No existe fallback por CURP/RFC ni sincronización de interno.
-   - Sin relación activa para el interno/orgánica → **404**.
+   `afi.AfiliadoOrgVigente`. No existe fallback por CURP/RFC ni sincronización de
+   interno.
+   - En `POST /asignar`, sin relación activa **se crea la relación vigente** con la
+     categoría; no se responde 404, no se crea `Afiliado`/`AfiliadoOrg` y no se
+     genera un alta. `AfiliadoId` se resuelve por interno solo si hay exactamente
+     una fila en `afi.Afiliado`; con 0 o varias queda `NULL`.
+   - En `GET /relacion-actual`, sin relación activa se devuelve una relación vacía
+     (identificador 0, `activo: false`) para permitir la captura desde la pantalla.
    - Más de una fila activa **con categoría asignada** para el mismo
-     interno/orgánica → **409**; no se elige una fila en silencio.
+     interno/orgánica → **409**; si solo difieren por `org2`/`org3`, también 409
+     con el mensaje de resolver por orgánica completa.
    - CURP y RFC solo se devuelven como dato informativo de la relación.
 2. **Categoría destino**: debe pertenecer a un **catálogo versionado activo** y estar
    **vigente** en `fechaMovimiento`. Las categorías legacy (sin catálogo) no son
@@ -603,3 +617,332 @@ escrituras en base ni despliegue.
 - `/health/detailed` responde 200 con SQL Server, Firebird y dependencias saludables;
   la ruta protegida de relación responde 401 sin token. Producción conserva el
   contenedor anterior. No se hicieron escrituras en bases de datos.
+
+## Rediseño de relación vigente — especificación 2026-11-04
+
+**Estado: implementado en código; migraciones creadas y NO ejecutadas; validación en base pendiente.**
+Este apartado describe el contrato objetivo y prevalece sobre las descripciones de
+la implementación anterior. Las publicaciones en Calidad documentadas arriba
+corresponden a la versión anterior, no a este rediseño.
+
+### Modelo de dos tablas
+
+1. `afi.AfiliadoOrgVigente` es la fuente de la relación afiliado–orgánica–categoría
+   vigente. Su identidad es `Interno` + `ClaveOrganica0..3`. Tiene estado
+   (`ACTIVA`/`INACTIVA`), vigencia y auditoría. `AfiliadoId` es **nullable**: la
+   relación puede existir sin una fila inequívoca en `afi.Afiliado`; la identidad
+   operativa es interno + orgánica completa.
+2. `afi.AfiliadoOrgVigenteCategoriaHistorico` registra cada transición con estados
+   `PENDIENTE`, `EFECTIVA` y `RECHAZADA`, snapshots de categoría, sueldo bruto,
+   porcentaje y `Bc`, fecha de captura, fecha efectiva, fecha de aplicación,
+   vínculo opcional a `afi.Movimiento` y auditoría. Es inmutable salvo la
+   transición autorizada de `Estado` y `FechaEfectivaAplicada`.
+3. Solo puede existir una fila `ACTIVA` por identidad. El índice único es filtrado
+   por `Estado='ACTIVA'`, de modo que una baja conserva su fila `INACTIVA` y un
+   reingreso crea una nueva fila `ACTIVA` sin reutilizar la anterior.
+
+### Por qué se separa de `afi.AfiliadoOrg`
+
+`afi.AfiliadoOrg` mezcla hoy la relación vigente con el histórico de movimientos;
+su `CategoriaPuestoOrgId` se actualiza en el mismo registro que representa la
+asignación. Esa mezcla impide distinguir captura de aplicación y obliga a que el
+histórico dependa del trigger de una tabla de movimientos. En el nuevo modelo:
+
+- `afi.AfiliadoOrg` queda como histórico de movimientos y su
+  `CategoriaPuestoOrgId` se congela; no hay doble escritura.
+- La relación vigente y su categoría viven solo en `afi.AfiliadoOrgVigente`.
+- La trazabilidad de la categoría vive en
+  `afi.AfiliadoOrgVigenteCategoriaHistorico`, no en
+  `afi.AfiliadoOrgCategoriaHistorico`.
+- Los consumidores deben leer la vigencia desde la nueva tabla; el código anterior
+  no es compatible con el corte hasta completar la fase de implementación.
+
+### Reglas de efectividad
+
+- **Al capturar:** si no existe relación activa, se crea la fila vigente con la
+  categoría (sin alta de afiliado ni de `AfiliadoOrg`). Si la base calculada coincide
+  con `ORG_PERSONAL.SUELDO` (tolerancia de centavos), se crea o actualiza la fila
+  vigente y el trigger registra el histórico `EFECTIVA`; no se genera movimiento CS.
+  Si la base difiere y el cambio está permitido, se exige confirmación, se crea el
+  movimiento CS con estatus `A` y el histórico queda `PENDIENTE` enlazado al
+  movimiento. La fila vigente no cambia y la categoría pendiente no se presenta como
+  vigente. Si se requiere CS y no existe una fila de `afi.AfiliadoOrg` de origen (o
+  un afiliado inequívoco), se responde 409 porque el detalle del movimiento exige
+  ambos vínculos; no se inventa un alta.
+- **Al aprobar:** se aplica el snapshot a `afi.AfiliadoOrgVigente`, el histórico
+  pendiente pasa a `EFECTIVA` con `FechaEfectivaAplicada` y se exige una fila
+  afectada y el estado previo esperado. Al rechazar, el histórico pasa a
+  `RECHAZADA` y la vigente no se modifica. Una categoría pendiente bloquea otra
+  captura (`CATEGORIA_PENDIENTE`).
+- La fecha efectiva del movimiento se conserva; `FechaEfectivaAplicada` registra
+  cuándo se aplicó realmente, no la captura.
+
+### Comparación base vs `ORG_PERSONAL.SUELDO` y bloqueo
+
+La comparación usa la Regla 17:
+
+```text
+base = round2(AfiliadoOrg.sueldo * AfiliadoOrg.porcentaje / 100)
+```
+
+`SueldoBrutoMensual` conserva el bruto mensual; la base calculada se compara con
+`ORG_PERSONAL.SUELDO` con tolerancia 0.01. Una base nueva menor fuera de tolerancia
+responde 409 `SUELDO_MENOR_BLOQUEADO` e informa ambas bases. La única excepción es
+un alta por cambio de entidad con `esAltaCambioEntidad === true`.
+
+### Inactivación en baja y reingreso
+
+Una baja marca la fila vigente como `INACTIVA` con `FechaFin`; no se borra. Un
+reingreso posterior crea otra fila `ACTIVA` para la misma identidad. El índice
+único filtrado impide dos `ACTIVA` simultáneas, pero permite conservar el
+histórico de la relación anterior.
+
+### Plan de migraciones
+
+| Archivo | Propósito |
+|---|---|
+| `20261104_39_create_afiliado_org_vigente.sql` | Crea las dos tablas, checks, FKs, índices y triggers. |
+| `20261104_40_verify_afiliado_org_vigente.sql` | Verifica tablas, columnas, FKs, checks, índices y triggers. Solo lectura. |
+| `20261104_41_backfill_afiliado_org_vigente.sql` | Migra `AfiliadoOrg` activo con interno no nulo, aborta ante ambigüedad y es idempotente. |
+| `20261104_42_verify_backfill_afiliado_org_vigente.sql` | Concilia conteos, duplicados activos y categorías huérfanas. Solo lectura. |
+
+> **Orden obligatorio de despliegue:** ejecutar y verificar
+> `20261104_39` → `20261104_40` → `20261104_41` → `20261104_42` **antes** de
+> desplegar backend/frontend. Si falta el esquema, las rutas responden 503
+> `ESQUEMA_RELACION_VIGENTE_AUSENTE` y `/health/detailed` reporta la dependencia
+> `relacion_vigente_schema` como `unhealthy`.
+
+El backfill prioriza la fila con categoría y después `id DESC`, guarda
+`AfiliadoOrgIdOrigen` y `CreatedBy='BACKFILL_20261104'`, y también migra filas sin
+categoría como `ACTIVA` con categoría `NULL`. Antes de ejecutar se requiere
+preview, respaldo y autorización explícita; este documento no autoriza su
+ejecución.
+
+### Bitácora del rediseño (2026-11-04)
+
+- Especificación creada.
+- Migraciones `20261104_39`–`20261104_42` creadas como archivos.
+- Las migraciones **NO** se ejecutaron contra SQL Server ni Firebird; no hubo
+  conexión a bases, escrituras, despliegues ni commit.
+- Código backend implementado (F3/F4/F7): lectura de la relación vigente,
+  captura con histórico `PENDIENTE`, aprobación/rechazo sobre
+  `afi.AfiliadoOrgVigente` y bloqueo `SUELDO_MENOR_BLOQUEADO`. El frontend
+  consume `categoriaPendiente`, deshabilita la captura con pendiente y muestra
+  ambas bases en el 409.
+- `afi.AfiliadoOrg` se conserva como origen de los movimientos
+  (`AfiliadoOrgIdOrigen`); el código no escribe su `CategoriaPuestoOrgId` ni sus
+  triggers.
+- Pendientes: ejecutar y validar migraciones/backfill en un entorno autorizado,
+  pruebas de contrato y E2E, y definir el alta por cambio de entidad
+  (`esAltaCambioEntidad`) en el flujo de alta correspondiente.
+- El cambio requiere despliegue coordinado de esquema, backfill, backend y
+  frontend.
+
+### Corrección de hallazgos de revisión (2026-11-04, implementado sin ejecutar SQL)
+
+- **I1 — alta de relación en `SIN_RELACION`:** la migración 39 declara
+  `AfiliadoId INT NULL` y la verificación 40 lo exige nullable. `POST /asignar`
+  ya no responde 404 cuando no hay vigente: resuelve `AfiliadoId` por interno solo
+  si hay una fila inequívoca (0 o varias → `NULL`), crea la fila
+  `afi.AfiliadoOrgVigente` con la categoría y continúa con las reglas de sueldo.
+  `SIN_RELACION` devuelve `puedeAsignar=true`; la pantalla muestra el formulario y
+  el botón «Asignar puesto». Si la captura deriva en CS y no hay
+  `AfiliadoOrgId`/`AfiliadoId` resolubles, responde 409 y no inventa un alta.
+- **I2 — movimiento aprobado:** `findMovimientoPendiente` exige un histórico
+  `PENDIENTE` para el `MovimientoId`; tras aprobar (`EFECTIVA`) o rechazar
+  (`RECHAZADA`) deja de aparecer. No se agregaron estados a `afi.Movimiento`.
+- **I3 — drift de Firebird:** si `requiereMovimiento` es true pero no hay cambio de
+  categoría/sueldo/porcentaje/bc, responde 409
+  `ASIGNACION_DRIFT_FIREBIRD` en lugar de insertar un detalle que violaría los
+  checks de cambio real.
+- **I4 — guard de esquema:** el error SQL 208 sobre `afi.AfiliadoOrgVigente` o su
+  histórico se mapea a 503 `ESQUEMA_RELACION_VIGENTE_AUSENTE`;
+  `/health/detailed` agrega `relacion_vigente_schema` (solo `OBJECT_ID`).
+- **M1/M3:** las banderas `CategoriaPuestoVigenteSkipHistorico` y
+  `CategoriaPuestoHistAllowApply` se limpian al inicio y en el `finally`;
+  `marcarHistoricoEfectiva`/`marcarHistoricoRechazada` devuelven el rowcount y se
+  registra un warning cuando es 0.
+- **M4/M5/M6/M7/M8:** el trigger 39 normaliza ambos lados de la comparación
+  orgánica; varias filas `ACTIVA` con `org2`/`org3` distintos responden 409; los
+  importes se comparan en centavos y los porcentajes a 4 decimales; la aprobación
+  revalida tipo 5 dentro de la transacción; se corrigieron el comentario del
+  trigger, el mojibake del handler, el JSDoc duplicado y el 404 del response schema
+  de `/asignar`.
+- **Validación:** `npm run build` (backend) correcto; frontend `typecheck`, eslint
+  de archivos tocados y build correctos; `git diff --check` sin errores. No se
+  ejecutó SQL, no se conectó a bases, no se desplegó y no se hizo commit.
+
+## F5/F6 — Alta, baja y consumidores restantes (2026-11-04)
+
+**Estado: especificado antes de implementar; migraciones 39–42 siguen sin ejecutar.**
+
+### F5-A — Alta por cambio de entidad
+
+El alta (`POST /afiliado/complete`) acepta el flag opcional `esCambioEntidad`
+(default `false`), que solo habilita la excepción de sueldo menor. En toda alta
+(`tipoMovimientoId=1`, interno positivo), incluido el servicio composite, la
+validación de entidad es obligatoria e independiente del flag, antes de escribir:
+
+1. Se consulta `ORG_PERSONAL` por `INTERNO` y `CLAVE_ORGANICA_0/1`, únicamente con
+   `ACTIVO IN ('A','L')`, para la orgánica destino y para cada orgánica activa de
+   `config.FirebirdOrganicaCredential`. La consulta usa `executeSafeQuery` con
+   credencial por orgánica; nunca la credencial técnica.
+2. Si el interno está activo en una orgánica distinta de la destino, responde
+   **409 `INTERNO_ACTIVO_OTRA_ENTIDAD`** con la lista de orgánicas activas.
+3. Si no hay actividad confirmada y falta la credencial de alguna orgánica
+   (destino o configurada), o una clave configurada es inválida, **no se
+   asume inactivo**: responde **503 `INTERNO_VALIDACION_ENTIDAD_INCOMPLETA`** con
+   la lista de orgánicas no verificables y el código de la credencial.
+4. Si no hay otra entidad activa y todas las orgánicas son verificables, el alta
+   continúa con el flujo existente.
+
+El alta exige un `interno` positivo: es la identidad de la relación vigente. Sin
+interno válido responde 400 antes de insertar. Org0/org1 inválidas responden 400
+antes de normalizar o consultar Firebird. La unicidad de movimiento por periodo
+usa el mismo `internoAlta` que identifica la vigente. Sin quincena determinable
+se rechaza el alta; los errores de registro de bitácora no se silencian.
+
+Al aplicar el alta (`AL`), se crea o actualiza `afi.AfiliadoOrgVigente` para
+interno + orgánica destino con categoría y snapshot de sueldo bruto, porcentaje y
+`Bc`. Antes de insertar `afi.Afiliado`, dentro de la transacción, se verifica por
+interno si ya existe afiliado en la orgánica destino o una vigente `ACTIVA`:
+responde 409 `AFILIADO_YA_EXISTE`. La identidad usa org0..org3 con equivalencia
+NULL/vacío. No se deduplica por CURP/RFC. Las filas `INACTIVA` no se reutilizan.
+Si el upsert actualiza una vigente se enlazan `AfiliadoId` y
+`AfiliadoOrgIdOrigen` al alta creada. El folio se calcula en la misma transacción
+con `WITH (UPDLOCK, HOLDLOCK)`. Inicio y validaciones quedan bajo `try/catch`;
+un fallo de rollback no debe ocultar el error primario.
+
+### F5-B — Baja definitiva y reversa
+
+- La baja definitiva (`tipoMovimientoId` 2 y 6) inactiva la fila vigente después
+  de aplicar en Firebird, en la misma transacción SQL que marca `numValidacion`.
+  Se filtra por interno y orgánica completa del movimiento (org0..org3 con
+  `ISNULL`); no se infieren org2/org3 desde valores por defecto. Se escribe
+  `Estado='INACTIVA'`, `FechaFin` = fecha del movimiento y auditoría.
+- Suspensiones (`3`), término de suspensión (`4`) y cualquier movimiento que no
+  sea baja definitiva **no** inactivan la vigente.
+- Si no existe fila vigente para el interno + orgánica, se registra un warning y
+  la baja continúa; no se falla por ausencia de relación.
+- La reversa de baja reactiva de forma idempotente: si ya existe `ACTIVA` no hace
+  nada; si no, copia la última fila `INACTIVA` de la identidad y crea una nueva
+  `ACTIVA` (nunca reutiliza la inactiva ni deja dos activas). Si tampoco existe
+  una fila histórica, intenta la última `afi.AfiliadoOrg` con categoría de la
+  identidad; se registra el resultado y el motivo. Si el flujo exige vigente
+  (reversa operativa de baja), la ausencia de fuente falla y revierte la
+  transacción; no se informa éxito sin vigente.
+- Riesgo documentado: la reactivación vuelve a validar la categoría contra el
+  catálogo activo y su vigencia en la fecha original del movimiento. Si la versión
+  de catálogo se cerró después de la baja, el trigger rechaza la reactivación y la
+  reversa requiere regularización; no se desactiva la validación.
+- Aclaración de implementación: `RecuperarBaMovimientoCommand` no revierte bajas;
+  solo calcula/crea eventos `BA_MOVIMIENTO` del calendario. La reversa real de la
+  baja vive en `AjustesOperativosRepository.revertirBajaSql`, que es donde se
+  agregó la reactivación idempotente de la vigente. El comando de ajustes actual
+  solo admite bajas de tipo 2; tipo 6 no está soportado por ese flujo.
+
+### F6 — Consumidores restantes
+
+| Consumidor | Tratamiento |
+|---|---|
+| `CatalogoVersionService` | El remapeo masivo actualiza `afi.AfiliadoOrgVigente` (`Estado='ACTIVA'`) con contexto de trigger; el histórico lo escribe el trigger una sola vez. La verificación de huérfanas también se hace sobre la vigente. |
+| `LoteCambiosService` | Lee sueldo/porcentaje/`Bc` de la vigente; actualiza la vigente con guarda de estado previo; al generar CS inserta histórico `PENDIENTE` enlazado al movimiento y omite el histórico `EFECTIVA` del trigger con `CategoriaPuestoVigenteSkipHistorico`. |
+| `MovimientoNominaDiasLaboradosService` | Si recibe `categoriaPuestoOrgId`, usa ese snapshot; si no, resuelve la categoría desde `afi.AfiliadoOrgVigente`. La fórmula de días laborados no cambia. |
+| `CategoriaPuestoOrgRepository` | El conteo de uso suma `afi.AfiliadoOrgVigente` activa y `afi.AfiliadoOrg` activa legacy. |
+| `CatalogoPuestoRepository` | Los conteos de asignaciones suman vigente activa y legacy activa. |
+| `AfiliadoCompositeCreationService` | En alta (`tipoMovimientoId=1`) inserta la vigente con categoría y deja `AfiliadoOrg.CategoriaPuestoOrgId = NULL`; en movimientos no alta conserva el comportamiento histórico para no alterar CS/bajas legacy sin diseño de pendientes. |
+| `AfiliadoOrgRepository.update` | **No se toca**: es el CRUD legacy de `afi.AfiliadoOrg`; no debe escribir la vigente. |
+| `CreateCompleteAfiliadoCommand` | No inserta `CategoriaPuestoOrgId` en `AfiliadoOrg`; la categoría del alta se escribe solo en la vigente. |
+
+Inventario de búsquedas en `src/`:
+
+- `UPDATE afi.AfiliadoOrg`: `AfiliadoOrgRepository.ts` (legacy, no se toca),
+  `CatalogoVersionService.ts` y `LoteCambiosService.ts` (migrados a la vigente).
+- Lecturas de `CategoriaPuestoOrgId`: `AsignacionesRepository` (ya usa vigente),
+  `CatalogoPuestoRepository` y `CategoriaPuestoOrgRepository` (conteos migrados),
+  `MovimientoNominaDiasLaboradosService` (fallback a vigente),
+  `AfiliadoCompositeCreationService` y `CreateCompleteAfiliadoCommand` (alta),
+  `AsignarCategoriaCommand`/`AprobarMovimientoAsignacionCommand` (ya usan vigente) y
+  `AfiliadoOrgRepository` (CRUD legacy, no se toca).
+
+### Errores nuevos
+
+| HTTP | Código | Situación |
+|---|---|---|
+| 409 | `INTERNO_ACTIVO_OTRA_ENTIDAD` | El interno tiene `ORG_PERSONAL.ACTIVO` `'A'` o `'L'` en otra orgánica configurada. |
+| 503 | `INTERNO_VALIDACION_ENTIDAD_INCOMPLETA` | Falta credencial Firebird para al menos una orgánica; no se permite alta a ciegas. |
+| 409 | `AFILIADO_YA_EXISTE` | Ya existe afiliado o vigente ACTIVA por interno y orgánica destino. |
+
+### Corrección de revisión F5/F6 — contrato (2026-11-04)
+
+- `LoteCambiosService.obtenerLote` usa `executeSafeQuery` con scope org0/org1,
+  nunca credencial técnica. Los IDs de ajustes y versión se parametrizan.
+- La aplicación masiva no retorna `sqlCambioEstado` ni `sqlMarcarCompleto`:
+  conserva métricas de tiempo, sin texto SQL con datos personales interpolados.
+  Cambio de contrato deliberado: consumidores de diagnóstico deben usar logs
+  internos y métricas, no reconstrucciones SQL del payload.
+- No se agregan logs de consola ni se expone el mensaje crudo de excepciones en
+  el 500 final. Errores de dominio conservan 400/409/503.
+- Validación prevista: solo `npm run build` y `git diff --check` locales. No se
+  autorizan SQL, conexiones a bases, despliegue ni commit. Pruebas de integración,
+  concurrencia y triggers quedan pendientes; compilación no las sustituye.
+
+### Bitácora 2026-11-04 — F5/F6
+
+- Especificación registrada antes del código.
+- Implementado: servicio Firebird de interno activo en otra entidad, flag y errores
+  409/503 del alta, creación/actualización de la vigente en alta, inactivación en
+  baja definitiva 2/6, reactivación idempotente en la reversa, remapeo de versión
+  sobre la vigente, lote de cambios sobre la vigente con histórico `PENDIENTE`, y
+  conteos de uso que consideran vigente + legacy sin duplicar identidades ya
+  representadas en la vigente.
+- Contrato frontend del alta creado en
+  `src/entities/afiliado/alta-afiliado.types.ts`; no se agregó pantalla porque no
+  existe un flujo de alta en el frontend.
+- Validación ejecutada: backend `npm run build` (`tsc`) sin errores; frontend
+  `npm run typecheck` (`tsc --noEmit`) sin errores, `npx eslint
+  src/entities/afiliado/alta-afiliado.types.ts` sin salida y `npm run build`
+  (`next build`) con 132 páginas generadas; `git diff --check` en ambos repos sin
+  errores, solo avisos de conversión LF→CRLF. El archivo nuevo del frontend no
+  aparece en `git diff --check` por estar sin seguimiento, pero sí compiló en
+  typecheck/build.
+- No se ejecutó SQL, no se conectó a bases, no se desplegó y no se hizo commit.
+
+### Bitácora 2026-11-04 — Corrección de revisión F5/F6
+
+- Se conservan los cambios previos del árbol de trabajo. Los resultados de
+  frontend de la bitácora anterior son históricos: no se reejecutaron aquí.
+- B1/B2: validación de entidad independiente del flag en comando y composite;
+  duplicidad por interno/orgánica completa antes de insertar, con bloqueos en
+  transacción. Se preservan los errores de dominio 400/409/503 en el catch.
+- I1/I2/I3/I4/I6/I7/I8: baja e identificación orgánica desde los parámetros
+  realmente aplicados en Firebird dentro de la transacción SQL de estado;
+  `internoAlta` positivo y único por periodo; inicio/validaciones protegidos por
+  catch con rollback que no oculta el error original; claves de catálogo
+  inválidas como no verificables; categoría solo en vigente desde el comando
+  completo; folio bloqueado en la transacción; lote con consulta Firebird scoped.
+- M1/M2/M3/M4/M6/M8/M9/M10: prioridad 409 sobre 503 (también ante fallo operativo
+  de una consulta); sin SQL interpolado de auditoría en el payload del servicio
+  de lote; reversión registra resultado/motivo en el evento existente
+  `SQL_REVERTIDO_FIREBIRD_PENDIENTE` y falla sin fuente; IDs parametrizados;
+  validación org0/org1 antes de normalizar; sin fallback de quincena ni errores
+  de bitácora silenciados; revinculación de la vigente actualizada al alta;
+  logs estructurados en el alcance corregido y 500 final genérico.
+- El helper transaccional del lote exige resultados y movimientos; sus dos
+  llamadas internas fueron adaptadas. `getQuincenaAplicacion` acepta un executor
+  opcional: comando/composite usan la transacción, llamadas previas sin executor
+  conservan el pool, pero ya no inventan quincena ni silencian errores.
+- Incidencia de compilación: dos intentos fallaron por el tipo unión de
+  `mssql.recordsets` (TS2488 y TS7053). Corregido con `Array.isArray` y validación
+  de ambos recordsets antes de leerlos; sin casts que omitan el guard.
+- Validación local posterior: `npm run build` terminó sin errores (`tsc`);
+  `git diff --check` no reportó errores de whitespace, solo avisos LF→CRLF.
+  No se ejecutaron lint ni pruebas de integración. No hay herramienta de
+  delegación a verifier/reviewer disponible en esta sesión: no se atribuye la
+  validación a un agente independiente.
+- Pendientes: pruebas de concurrencia, triggers y reconciliación en ambiente
+  autorizado. SQL Server y Firebird no comparten transacción distribuida: si
+  falla la actualización SQL tras aplicar Firebird, se requiere reconciliación;
+  no se informa éxito SQL ni se silencia la inactivación fallida.
+- No se ejecutó SQL, no se abrió conexión a bases, no se desplegó ni se hizo
+  commit. Migraciones 39–42 siguen sin ejecutar por esta tarea.

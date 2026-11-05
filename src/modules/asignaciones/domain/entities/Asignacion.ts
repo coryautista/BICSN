@@ -1,6 +1,10 @@
 export interface RelacionActualAfiliadoOrg {
-  afiliadoOrgId: number;
-  afiliadoId: number;
+  /** Fila vigente en afi.AfiliadoOrgVigente. */
+  afiliadoOrgVigenteId: number;
+  /** Fila de afi.AfiliadoOrg que originó la vigente (nullable). */
+  afiliadoOrgId: number | null;
+  /** NULL cuando afi.Afiliado no tiene una fila inequívoca por interno. */
+  afiliadoId: number | null;
   folio: number | null;
   interno: number | null;
   curp: string | null;
@@ -60,6 +64,14 @@ export interface DiferenciaCampo {
   firebird: number | string | null;
 }
 
+export interface CategoriaPendienteResumen {
+  categoriaPuestoOrgId: number;
+  categoria: string;
+  nombreCategoria: string;
+  movimientoId: number | null;
+  fechaEfectiva: string;
+}
+
 export interface MovimientoPendienteResumen {
   id: number;
   quincenaId: string | null;
@@ -87,6 +99,8 @@ export interface RelacionActualResultado {
   /** m5: false cuando la base de cotización no pudo calcularse desde bruto/%. */
   baseCalculable: boolean;
   movimientoPendiente: MovimientoPendienteResumen | null;
+  /** Categoría capturada como PENDIENTE y aún no aplicada a la vigente. */
+  categoriaPendiente: CategoriaPendienteResumen | null;
 }
 
 export interface AfiliadoFirebirdBusqueda {
@@ -124,6 +138,8 @@ export interface AsignarCategoriaInput {
   fechaMovimiento: string;
   motivo: string;
   confirmarMovimiento?: boolean;
+  /** Única excepción al bloqueo por base menor (alta por cambio de entidad). */
+  esAltaCambioEntidad?: boolean;
   userId?: number | null;
   userUid?: string | null;
 }
@@ -139,6 +155,8 @@ export interface AsignarResultado {
   propuesta: PropuestaSueldo;
   diferencias: DiferenciaCampo[];
   detalle: number | null;
+  /** Histórico PENDIENTE creado al capturar el movimiento CS. */
+  historicoPendienteId: number | null;
 }
 
 export interface MovimientoLaboralDetalleSnapshot {
@@ -173,8 +191,10 @@ export interface MovimientoConDetalle {
 }
 
 export interface AfiliadoOrgBasico {
+  /** Fila de afi.AfiliadoOrg usada como origen del movimiento. */
   afiliadoOrgId: number;
-  afiliadoId: number;
+  afiliadoOrgVigenteId: number;
+  afiliadoId: number | null;
   interno: number | null;
   claveOrganica0: string | null;
   claveOrganica1: string | null;

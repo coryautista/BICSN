@@ -53,15 +53,18 @@ export class BuscarAfiliadosAsignacionQuery {
           : conCategoria.length === 1 ? 'CON_CATEGORIA' : 'MULTIPLE';
         return {
           ...afiliado,
-          afiliadoOrgId: elegida ? Number(elegida.afiliadoOrgId) : null,
-          afiliadoId: elegida ? Number(elegida.afiliadoId) : null,
+          afiliadoOrgId: elegida?.afiliadoOrgId == null ? null : Number(elegida.afiliadoOrgId),
+          afiliadoId: elegida?.afiliadoId == null ? null : Number(elegida.afiliadoId),
           folio: elegida?.folio == null ? null : Number(elegida.folio),
           tieneRelacion: filas.length > 0,
           categoriaPuestoOrgId: elegida?.categoriaPuestoOrgId == null ? null : Number(elegida.categoriaPuestoOrgId),
           categoria: elegida?.categoria ?? null,
           nombreCategoria: elegida?.nombreCategoria ?? null,
           estadoRelacion,
-          puedeAsignar: estadoRelacion === 'SIN_CATEGORIA' || estadoRelacion === 'CON_CATEGORIA'
+          puedeAsignar:
+            estadoRelacion === 'SIN_RELACION' ||
+            estadoRelacion === 'SIN_CATEGORIA' ||
+            estadoRelacion === 'CON_CATEGORIA'
         };
       });
     } catch (error: any) {

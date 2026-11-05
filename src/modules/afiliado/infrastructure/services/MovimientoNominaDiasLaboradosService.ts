@@ -155,6 +155,40 @@ async function getCategoriaPuestoOrg(executor: SqlExecutor, categoriaPuestoOrgId
   return result.recordset[0] ?? null;
 }
 
+async function getCategoriaVigente(
+  executor: SqlExecutor,
+  interno: number | null,
+  org0: string | null,
+  org1: string | null
+) {
+  if (!interno || !org0 || !org1) return null;
+  const result = await executor.request()
+    .input('interno', sql.Int, interno)
+    .input('org0', sql.VarChar(30), org0)
+    .input('org1', sql.VarChar(30), org1)
+    .query(`
+      SELECT TOP 1
+        cp.CategoriaPuestoOrgId,
+        cp.Org0,
+        cp.Org1,
+        cp.Org2,
+        cp.Org3,
+        cp.Categoria,
+        cp.NombreCategoria,
+        cp.IngresoBrutoMensual
+      FROM afi.AfiliadoOrgVigente v
+      INNER JOIN afi.CategoriaPuestoOrg cp
+        ON cp.CategoriaPuestoOrgId = v.CategoriaPuestoOrgId
+      WHERE v.Estado = 'ACTIVA'
+        AND v.Interno = @interno
+        AND v.ClaveOrganica0 = @org0
+        AND v.ClaveOrganica1 = @org1
+      ORDER BY v.AfiliadoOrgVigenteId DESC
+    `);
+
+  return result.recordset[0] ?? null;
+}
+
 async function createSyntheticCarga(executor: SqlExecutor, input: {
   entidadId: number;
   anio: number;
@@ -210,7 +244,12 @@ export async function syncMovimientoNominaDiasLaborados(input: SyncMovimientoNom
   const diasLaborados = calcularDiasLaboradosMovimiento(input.tipoMovimientoId, input.fechaMovimiento, anio, quincena)!;
   const categoria = input.categoriaPuestoOrgId
     ? await getCategoriaPuestoOrg(input.executor, input.categoriaPuestoOrgId)
-    : null;
+    : await getCategoriaVigente(
+        input.executor,
+        input.afiliado.interno,
+        input.afiliadoOrg.claveOrganica0,
+        input.afiliadoOrg.claveOrganica1
+      );
 
   if (input.tipoMovimientoId === MOVIMIENTO_TIPO.ALTA && !categoria) {
     throw new Error('MOVIMIENTO_NOMINA_CATEGORIA_REQUERIDA');

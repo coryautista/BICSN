@@ -128,10 +128,31 @@ export class CategoriaPuestoOrgRepository implements ICategoriaPuestoOrgReposito
       .input('categoriaPuestoOrgId', sql.BigInt, categoriaPuestoOrgId)
       .query(`
         SELECT
-          (SELECT COUNT(*) FROM afi.AfiliadoOrg ao WHERE ao.CategoriaPuestoOrgId = @categoriaPuestoOrgId) AS afiliadoOrg,
+          (SELECT COUNT(*) FROM (
+            SELECT CONCAT(ao.interno, '|', ISNULL(ao.claveOrganica0, ''), '|', ISNULL(ao.claveOrganica1, ''), '|', ISNULL(ao.claveOrganica2, ''), '|', ISNULL(ao.claveOrganica3, '')) AS K
+            FROM afi.AfiliadoOrg ao
+            WHERE ao.CategoriaPuestoOrgId = @categoriaPuestoOrgId
+              AND ao.activo = 1
+              AND NOT EXISTS (
+                SELECT 1 FROM afi.AfiliadoOrgVigente vx
+                WHERE vx.Interno = ao.interno
+                  AND ISNULL(vx.ClaveOrganica0, '') = ISNULL(ao.claveOrganica0, '')
+                  AND ISNULL(vx.ClaveOrganica1, '') = ISNULL(ao.claveOrganica1, '')
+                  AND ISNULL(vx.ClaveOrganica2, '') = ISNULL(ao.claveOrganica2, '')
+                  AND ISNULL(vx.ClaveOrganica3, '') = ISNULL(ao.claveOrganica3, '')
+              )
+            UNION
+            SELECT CONCAT(v.Interno, '|', ISNULL(v.ClaveOrganica0, ''), '|', ISNULL(v.ClaveOrganica1, ''), '|', ISNULL(v.ClaveOrganica2, ''), '|', ISNULL(v.ClaveOrganica3, '')) AS K
+            FROM afi.AfiliadoOrgVigente v
+            WHERE v.CategoriaPuestoOrgId = @categoriaPuestoOrgId
+              AND v.Estado = 'ACTIVA'
+          ) asignaciones) AS afiliadoOrg,
           (SELECT COUNT(*) FROM afi.AfiliadoOrgCategoriaHistorico h
             WHERE h.CategoriaPuestoOrgIdNuevo = @categoriaPuestoOrgId
-               OR h.CategoriaPuestoOrgIdAnterior = @categoriaPuestoOrgId) AS historico,
+               OR h.CategoriaPuestoOrgIdAnterior = @categoriaPuestoOrgId)
+          + (SELECT COUNT(*) FROM afi.AfiliadoOrgVigenteCategoriaHistorico nh
+            WHERE nh.CategoriaPuestoOrgIdNuevo = @categoriaPuestoOrgId
+               OR nh.CategoriaPuestoOrgIdAnterior = @categoriaPuestoOrgId) AS historico,
           (SELECT COUNT(*) FROM afi.MovimientoLaboralDetalle mld
             WHERE mld.CategoriaPuestoOrgIdNuevo = @categoriaPuestoOrgId
                OR mld.CategoriaPuestoOrgIdAnterior = @categoriaPuestoOrgId) AS movimientoLaboralDetalle

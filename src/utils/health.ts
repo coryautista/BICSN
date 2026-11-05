@@ -1,4 +1,4 @@
-import { ping as pingMssql } from '../db/mssql.js';
+import { ping as pingMssql, getPool } from '../db/mssql.js';
 import { getFirebirdRegistryStatus, testFirebirdConnection } from '../db/firebird.js';
 import { env } from '../config/env.js';
 
@@ -149,6 +149,51 @@ export async function checkDependencies(): Promise<HealthCheck> {
   }
 }
 
+/**
+ * I4: verifica que el esquema de relación vigente esté desplegado. Solo lee
+ * OBJECT_ID (sin escritura) para no alterar la base.
+ */
+export async function checkRelacionVigenteSchema(): Promise<HealthCheck> {
+  const startTime = Date.now();
+  try {
+    const result = await getPool().request().query(`
+      SELECT
+        OBJECT_ID(N'afi.AfiliadoOrgVigente', N'U') AS vigente,
+        OBJECT_ID(N'afi.AfiliadoOrgVigenteCategoriaHistorico', N'U') AS historico;
+    `);
+    const row = result.recordset[0] ?? {};
+    const vigente = row.vigente !== null && row.vigente !== undefined;
+    const historico = row.historico !== null && row.historico !== undefined;
+    const ok = vigente && historico;
+
+    return {
+      name: 'relacion_vigente_schema',
+      status: ok ? 'healthy' : 'unhealthy',
+      responseTime: Date.now() - startTime,
+      message: ok
+        ? 'Esquema de relación vigente presente'
+        : 'Falta el esquema de relación vigente; ejecute las migraciones 39 → 40 → 41 → 42',
+      details: {
+        vigente,
+        historico,
+        migraciones: '20261104_39 → 40 → 41 → 42'
+      }
+    };
+  } catch (error) {
+    return {
+      name: 'relacion_vigente_schema',
+      status: 'unhealthy',
+      responseTime: Date.now() - startTime,
+      message: error instanceof Error ? error.message : 'Unknown error',
+      details: {
+        vigente: false,
+        historico: false,
+        migraciones: '20261104_39 → 40 → 41 → 42'
+      }
+    };
+  }
+}
+
 export function checkQnaLegacyDualWrite(): HealthCheck {
   const enabled = env.qna.legacyDualWriteEnabled;
   return {
@@ -199,6 +244,7 @@ export async function performDetailedHealthCheck(): Promise<DetailedHealthRespon
     checkMssqlDatabase(),
     checkFirebirdDatabase(),
     checkDependencies(),
+    checkRelacionVigenteSchema(),
     Promise.resolve(checkQnaLegacyDualWrite())
   ]);
 

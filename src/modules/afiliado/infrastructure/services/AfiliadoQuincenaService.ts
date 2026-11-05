@@ -1,14 +1,29 @@
 import { executeSelectableProcedure } from '../../../../db/firebird.js';
 import { getPool, sql } from '../../../../db/mssql.js';
+import type { Transaction } from 'mssql';
+import { AfiliadoRegistrationError, AfiliadoValidationError } from '../../domain/errors.js';
+import pino from 'pino';
+
+const logger = pino({ name: 'afiliadoQuincena' });
+
+export function validarQuincenaAplicacion(quincena: unknown, anio: unknown): void {
+  if (!Number.isInteger(quincena) || Number(quincena) < 1 || Number(quincena) > 24
+    || !Number.isInteger(anio) || Number(anio) < 2000 || Number(anio) > 2100) {
+    throw new AfiliadoValidationError('No se pudo determinar una quincena de aplicación válida.', {
+      field: 'periodo', reason: 'quincena_no_determinable'
+    });
+  }
+}
 
 export async function getQuincenaAplicacion(
   org0: string,
   org1?: string | null,
   org2?: string | null,
   org3?: string | null,
-  userId?: number
+  userId?: number,
+  executor?: Transaction
 ): Promise<{ quincena: number; anio: number }> {
-  const p = await getPool();
+  const p = executor ?? await getPool();
 
   const whereConditions = ['Org0 = @Org0'];
   const request = p.request().input('Org0', sql.Char(2), org0);
@@ -37,7 +52,6 @@ export async function getQuincenaAplicacion(
     ORDER BY Anio DESC, Quincena DESC, CreatedAt DESC
   `);
 
-  const currentYear = new Date().getFullYear();
   let quincena: number;
   let anio: number;
   let needsRegistration = false;
@@ -48,7 +62,7 @@ export async function getQuincenaAplicacion(
         throw new Error('org0 y org1 son requeridos para consultar Firebird');
       }
 
-      console.log(`No existe quincena para orgánica ${org0}/${org1}/${org2}/${org3}. Consultando Firebird AP_G_APLICADO_TIPO...`);
+      logger.info({ org0, org1, org2, org3 }, 'Consultando quincena en Firebird');
 
       const firebirdRows = await executeSelectableProcedure('AP_G_APLICADO_TIPO', [org0, org1, '01', '01'], {
         alias: 'p',
@@ -66,6 +80,7 @@ export async function getQuincenaAplicacion(
       };
 
       const quincenaStr = String(firebirdResult.QUINCENA).padStart(4, '0');
+      if (!/^\d{4}$/.test(quincenaStr)) throw new Error('QUINCENA_FIREBIRD_INVALIDA');
       const quincenaParsed = parseInt(quincenaStr.substring(0, 2));
       const anioSuffix = parseInt(quincenaStr.substring(2, 4));
       const anioFromQuincena = 2000 + anioSuffix;
@@ -85,15 +100,15 @@ export async function getQuincenaAplicacion(
         quincena = quincenaParsed;
         anio = anioFromFecha && anioFromFecha >= 2000 && anioFromFecha <= 2100 ? anioFromFecha : anioFromQuincena;
         needsRegistration = true;
-        console.log(`Quincena obtenida de Firebird: ${quincena}/${anio} (QUINCENA: ${firebirdResult.QUINCENA}, FECHA: ${firebirdResult.FECHA})`);
+        logger.info({ quincena, anio }, 'Quincena obtenida de Firebird');
       } else {
         throw new Error(`Valores parseados inválidos: quincena=${quincenaParsed}, año=${anioFromQuincena}`);
       }
     } catch (error: any) {
-      console.warn(`Error al consultar Firebird para obtener quincena (${error.message}), usando fallback: quincena 1, año ${currentYear}`);
-      quincena = 1;
-      anio = currentYear;
-      needsRegistration = true;
+      logger.error({ err: error, org0, org1 }, 'No se pudo determinar la quincena del alta');
+      throw new AfiliadoValidationError('No se pudo determinar la quincena de aplicación.', {
+        field: 'periodo', reason: 'quincena_no_determinable'
+      });
     }
   } else {
     const lastRecord = result.recordset[0];
@@ -105,14 +120,15 @@ export async function getQuincenaAplicacion(
       quincena = lastQuincena === 24 ? 1 : lastQuincena + 1;
       anio = lastQuincena === 24 ? lastAnio + 1 : lastAnio;
       needsRegistration = true;
-      console.log(`Última acción fue 'Completa'. Nueva quincena: ${quincena}, Año: ${anio}`);
+      logger.info({ quincena, anio }, 'Quincena siguiente a Completa');
     } else {
       quincena = lastQuincena;
       anio = lastAnio;
-      console.log(`Última acción fue '${accion}'. Usando quincena existente: ${quincena}, Año: ${anio}`);
+      logger.info({ quincena, anio, accion }, 'Usando quincena existente');
     }
   }
 
+  validarQuincenaAplicacion(quincena, anio);
   if (needsRegistration) {
     try {
       const checkDuplicateRequest = p.request()
@@ -131,7 +147,7 @@ export async function getQuincenaAplicacion(
 
       if (duplicateCheck.recordset.length > 0) {
         const existingRecord = duplicateCheck.recordset[0];
-        console.log(`Ya existe un registro con Accion = 'Aplicar' para orgánica ${org0}/${org1 || 'NULL'}. Usando quincena existente: ${existingRecord.Quincena}/${existingRecord.Anio}. Registro creado: ${existingRecord.CreatedAt}`);
+        logger.info({ org0, org1 }, 'Usando registro Aplicar existente');
         quincena = existingRecord.Quincena;
         anio = existingRecord.Anio;
       } else {
@@ -152,12 +168,14 @@ export async function getQuincenaAplicacion(
           .input('Ip', sql.NVarChar(64), 'localhost');
 
         await registerRequest.execute('afec.usp_RegistrarAfectacionOrg');
-        console.log(`Quincena ${quincena}/${anio} registrada exitosamente en BitacoraAfectacionOrg, EstadoAfectacionOrg y ProgresoUsuarioOrg`);
+        logger.info({ quincena, anio, org0, org1 }, 'Quincena registrada');
       }
     } catch (error: any) {
-      console.error(`Error al registrar quincena en afec: ${error.message}`);
+      logger.error({ err: error, org0, org1 }, 'Error al registrar quincena en afectación');
+      throw new AfiliadoRegistrationError('No se pudo registrar la quincena de afectación del alta');
     }
   }
 
+  validarQuincenaAplicacion(quincena, anio);
   return { quincena, anio };
 }

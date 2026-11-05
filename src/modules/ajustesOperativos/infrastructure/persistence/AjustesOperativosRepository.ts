@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import sql from 'mssql';
 import { getPool } from '../../../../db/mssql.js';
+import { reactivarVigentePorReversion } from '../../../afiliado/infrastructure/services/AfiliadoOrgVigenteLifecycleService.js';
 import type { AjustesEstado, BajaCandidato } from '../../domain/ajustesOperativos.types.js';
 import {
   ajusteFirebirdPendiente,
@@ -341,8 +342,8 @@ export class AjustesOperativosRepository {
     }
     const pool = await getPool();
     const transaction = new sql.Transaction(pool);
-    await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {
+      await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
       const dbCheck = await new sql.Request(transaction).query('SELECT DB_NAME() AS Nombre');
       const baseEsperada = String(process.env.SQLSERVER_DB ?? '').trim();
       if (String(dbCheck.recordset[0]?.Nombre).trim() !== baseEsperada) {
@@ -428,6 +429,49 @@ export class AjustesOperativosRepository {
         .query(`UPDATE afi.Movimiento SET estatus='C' WHERE id=@MovimientoId AND tipoMovimientoId=2 AND estatus='A';`);
       if (Number(movimientoUpdate.rowsAffected[0]) !== 1) throw bajaNoElegible('el movimiento cambio de estado durante la operacion');
 
+      // Reversión de la relación vigente: idempotente y sin reutilizar la fila
+      // INACTIVA. El trigger de categoría registra el histórico EFECTIVA.
+      const fechaReactivacion = mov.fechaMovimiento ? new Date(mov.fechaMovimiento) : new Date();
+      await new sql.Request(transaction)
+        .input('fechaEfectiva', sql.Date, fechaReactivacion)
+        .input('motivo', sql.NVarChar(500), params.motivo)
+        .input('actor', sql.NVarChar(100), params.actor)
+        .input('operacionUuid', sql.UniqueIdentifier, operacionUuid)
+        .query(`
+          EXEC sys.sp_set_session_context @key = N'CategoriaPuestoFechaEfectiva', @value = @fechaEfectiva;
+          EXEC sys.sp_set_session_context @key = N'CategoriaPuestoMotivo', @value = @motivo;
+          EXEC sys.sp_set_session_context @key = N'CategoriaPuestoActor', @value = @actor;
+          EXEC sys.sp_set_session_context @key = N'CategoriaPuestoOperacionUuid', @value = @operacionUuid;
+        `);
+      let resultadoReactivacion: { afiliadoOrgVigenteId: number | null; inserted: boolean };
+      try {
+        const reactivada = await reactivarVigentePorReversion(transaction, {
+          interno: mov.interno,
+          org0: scope.org0,
+          org1: scope.org1,
+          org2: scope.org2,
+          org3: scope.org3,
+          actor: params.actor,
+          motivo: params.motivo,
+          fechaInicio: fechaReactivacion,
+          afiliadoOrgIdOrigen: mov.afiliadoOrgId,
+          afiliadoId: mov.afiliadoId
+        });
+        // M3: la reversa de una baja exige dejar relación vigente; sin fuente
+        // histórica se falla de forma explícita en lugar de continuar.
+        if (reactivada.afiliadoOrgVigenteId == null) {
+          throw bajaNoElegible('no existe relación vigente previa ni histórico del cual reactivar la baja');
+        }
+        resultadoReactivacion = reactivada;
+      } finally {
+        await new sql.Request(transaction).query(`
+          EXEC sys.sp_set_session_context @key = N'CategoriaPuestoFechaEfectiva', @value = NULL;
+          EXEC sys.sp_set_session_context @key = N'CategoriaPuestoMotivo', @value = NULL;
+          EXEC sys.sp_set_session_context @key = N'CategoriaPuestoActor', @value = NULL;
+          EXEC sys.sp_set_session_context @key = N'CategoriaPuestoOperacionUuid', @value = NULL;
+        `);
+      }
+
       await this.insertarEvento(transaction, operacionId, 'EVIDENCIA_NOMINA', 'Imagen previa del detalle de nomina', nomina.lineaOriginal ?? JSON.stringify(nomina), null, params.actor);
 
       const detalleDelete = await new sql.Request(transaction)
@@ -464,7 +508,8 @@ export class AjustesOperativosRepository {
       if (Number(bitacoraUpdate.rowsAffected[0]) !== 1) throw bajaNoElegible('la bitacora cambio durante la operacion');
 
       await this.insertarEvento(transaction, operacionId, 'SQL_REVERTIDO_FIREBIRD_PENDIENTE',
-        `Reversion SQL aplicada; carga sintetica ${cargaEliminada === 1 ? 'eliminada' : 'conservada por dependencias'}; Firebird pendiente`, null, hashActual, params.actor);
+        `Reversion SQL aplicada; carga sintetica ${cargaEliminada === 1 ? 'eliminada' : 'conservada por dependencias'}; Firebird pendiente`,
+        JSON.stringify({ vigente: resultadoReactivacion, motivo: params.motivo }), hashActual, params.actor);
 
       const estadoFinal: AjustesEstado = params.firebirdPreconfirmado ? 'FIREBIRD_CONFIRMADO' : 'SQL_REVERTIDO_FIREBIRD_PENDIENTE';
       if (params.firebirdPreconfirmado) {
@@ -477,10 +522,11 @@ export class AjustesOperativosRepository {
       const verificacion = await new sql.Request(transaction)
         .input('AfiliadoId', sql.Int, mov.afiliadoId)
         .input('MovimientoId', sql.Int, mov.movimientoId)
+        .input('OperacionId', sql.BigInt, operacionId)
         .query(`
           SELECT numValidacion,afiliadosComplete FROM afi.Afiliado WHERE id=@AfiliadoId;
           SELECT estatus FROM afi.Movimiento WHERE id=@MovimientoId;
-          SELECT EstadoActual FROM ajustes.vOperacionEstado WHERE OperacionId=${operacionId};
+          SELECT EstadoActual FROM ajustes.vOperacionEstado WHERE OperacionId=@OperacionId;
         `);
       const sets = verificacion.recordsets as any[][];
       if (Number(sets[0][0]?.numValidacion) !== 6 || Number(sets[0][0]?.afiliadosComplete) !== 0) {

@@ -35,6 +35,25 @@ export class AsignacionConflictError extends BusinessRuleViolationError {
 }
 
 /**
+ * La base calculada es menor que la base vigente en Firebird. Solo se permite
+ * continuar en un alta por cambio de entidad explícita.
+ */
+export class AsignacionSueldoMenorBloqueadoError extends AsignacionConflictError {
+  constructor(message: string, baseActual: number | null, baseNueva: number | null) {
+    super(message, { baseActual, baseNueva });
+    this.name = 'AsignacionSueldoMenorBloqueadoError';
+  }
+}
+
+/** Ya existe una categoría capturada como PENDIENTE para la relación vigente. */
+export class AsignacionCategoriaPendienteError extends AsignacionConflictError {
+  constructor(message: string, details?: any) {
+    super(message, details);
+    this.name = 'AsignacionCategoriaPendienteError';
+  }
+}
+
+/**
  * Conflicto específico de doble aprobación: el servidor determinó que se
  * requiere movimiento CS y el cliente no envió `confirmarMovimiento: true`.
  * Se distingue del conflicto genérico para que el front pueda abrir el modal.
@@ -43,6 +62,18 @@ export class AsignacionConfirmacionRequeridaError extends AsignacionConflictErro
   constructor(message: string, details?: any) {
     super(message, details);
     this.name = 'AsignacionConfirmacionRequeridaError';
+  }
+}
+
+/**
+ * Firebird difiere de SQL Server pero no existe ningún cambio de valores que
+ * registrar. El detalle violaría los checks de "cambio real"; se requiere
+ * regularización o un alta por cambio de entidad.
+ */
+export class AsignacionDriftFirebirdError extends AsignacionConflictError {
+  constructor(message: string, details?: any) {
+    super(message, details);
+    this.name = 'AsignacionDriftFirebirdError';
   }
 }
 

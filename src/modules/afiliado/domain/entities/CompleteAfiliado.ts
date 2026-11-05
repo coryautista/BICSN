@@ -3,6 +3,8 @@ import { AfiliadoOrg } from '../../../afiliadoOrg/domain/entities/AfiliadoOrg.js
 import { Movimiento } from '../../../movimiento/domain/entities/Movimiento.js';
 
 export interface CreateCompleteAfiliadoData {
+  /** Alta por cambio de entidad: valida que el interno no esté activo en otra. */
+  esCambioEntidad?: boolean;
   afiliado: {
     folio?: number | null;
     apellidoPaterno: string | null;

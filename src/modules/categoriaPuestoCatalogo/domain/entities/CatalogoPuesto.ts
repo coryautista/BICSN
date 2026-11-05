@@ -105,6 +105,8 @@ export interface FilaLote {
   interno: number;
   afiliadoId: number;
   afiliadoOrgId: number;
+  /** Fila vigente que se actualiza; `afiliadoOrgId` queda como origen histórico. */
+  afiliadoOrgVigenteId: number;
   folio: number | null;
   curp: string | null;
   nombre: string | null;

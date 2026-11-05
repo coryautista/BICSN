@@ -2116,6 +2116,12 @@ export default async function afiliadoRoutes(app: FastifyInstance) {
               description:
                 "Categoría de puesto usada para llenar sueldo en nómina al alta",
             },
+            esCambioEntidad: {
+              type: "boolean",
+              nullable: true,
+              description:
+                "Solo habilita la excepción de sueldo menor; la validación de entidad es obligatoria en toda alta",
+            },
             // Campos orgánicos opcionales (si no se envían, se obtienen del usuario autenticado)
             claveOrganica2: { type: "string", maxLength: 30, nullable: true },
             claveOrganica3: { type: "string", maxLength: 30, nullable: true },
@@ -2374,6 +2380,7 @@ export default async function afiliadoRoutes(app: FastifyInstance) {
             "createCompleteAfiliadoCommand",
           );
         const result = await createCompleteAfiliadoCommand.execute({
+          esCambioEntidad: parsed.data.esCambioEntidad === true,
           afiliado: {
             folio: undefined, // Se auto-genera
             apellidoPaterno: parsed.data.apellidoPaterno ?? null,

@@ -1,11 +1,34 @@
 import { executeSafeQuery } from '../../../../db/firebird.js';
-import { FirebirdOrganicaCredentialError } from '../../../../db/firebirdCatalog.js';
-import { AsignacionCredencialOrganicaError } from '../../domain/errors.js';
+import {
+  FirebirdOrganicaCredentialError,
+  getFirebirdScopeCredentialLease,
+  normalizeFirebirdOrg
+} from '../../../../db/firebirdCatalog.js';
+import { getPool } from '../../../../db/mssql.js';
+import { AsignacionCredencialOrganicaError, AsignacionValidationError } from '../../domain/errors.js';
 import {
   AfiliadoFirebirdBusqueda,
   DatosFirebird
 } from '../../domain/entities/Asignacion.js';
 import pino from 'pino';
+
+export interface OrganicaFirebird {
+  org0: string;
+  org1: string;
+}
+
+export interface OrganicaNoVerificable extends OrganicaFirebird {
+  motivo: string;
+}
+
+export type InternoEntidadEstado = 'LIBRE' | 'ACTIVO_OTRA_ENTIDAD' | 'INDETERMINADO';
+
+export interface InternoEntidadResultado {
+  estado: InternoEntidadEstado;
+  destino: OrganicaFirebird;
+  activasEnOtras: OrganicaFirebird[];
+  noVerificables: OrganicaNoVerificable[];
+}
 
 const logger = pino({
   name: 'asignaciones-firebird',
@@ -115,6 +138,119 @@ export class AsignacionesFirebirdService {
       activo: texto(row.ACTIVO),
       fechaMovAlt: row.FECHA_MOV_ALT ? new Date(row.FECHA_MOV_ALT).toISOString().split('T')[0] : null
     };
+  }
+
+  /**
+   * Verifica si un interno está activo ('A' o 'L') en una orgánica distinta a
+   * la destino. Cada orgánica se consulta con su propia credencial; si falta la
+   * credencial (o la clave del catálogo es inválida) no se asume inactividad:
+   * se reporta INDETERMINADO.
+   */
+  async internoActivoEnOtraEntidad(
+    interno: number,
+    org0: string,
+    org1: string
+  ): Promise<InternoEntidadResultado> {
+    // M6: validar la entrada antes de normalizar para responder 400 y no un 500
+    // de normalizeFirebirdOrg.
+    for (const [campo, valor] of [['org0', org0], ['org1', org1]] as const) {
+      const normalizado = String(valor ?? '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{1,2}$/.test(normalizado)) {
+        throw new AsignacionValidationError(campo, `debe tener 1 o 2 caracteres alfanuméricos (recibido: ${valor})`);
+      }
+    }
+
+    const destino: OrganicaFirebird = {
+      org0: normalizeFirebirdOrg(org0),
+      org1: normalizeFirebirdOrg(org1)
+    };
+    const { validas: configuradas, invalidas } = await this.listarOrganicasConfiguradas();
+    const organizaciones = this.deduplicarOrganicas([destino, ...configuradas]);
+    const activasEnOtras: OrganicaFirebird[] = [];
+    // I4: una clave inválida del catálogo tampoco es verificable; no se ignora.
+    const noVerificables: OrganicaNoVerificable[] = [...invalidas];
+
+    for (const organica of organizaciones) {
+      try {
+        // La credencial se resuelve antes de consultar para distinguir el
+        // faltante de credencial de un error operativo de Firebird.
+        await getFirebirdScopeCredentialLease(organica.org0, organica.org1, 'OPERATIVO');
+        const rows = await executeSafeQuery(
+          `SELECT FIRST 1 INTERNO
+             FROM ORG_PERSONAL
+            WHERE INTERNO = ?
+              AND CLAVE_ORGANICA_0 = ?
+              AND CLAVE_ORGANICA_1 = ?
+              AND ACTIVO IN ('A', 'L')`,
+          [interno, organica.org0, organica.org1],
+          undefined,
+          { org0: organica.org0, org1: organica.org1 }
+        );
+        const esDestino = organica.org0 === destino.org0 && organica.org1 === destino.org1;
+        if (!esDestino && rows.length > 0) {
+          activasEnOtras.push(organica);
+        }
+      } catch (error) {
+        logger.warn({ err: error, ...organica }, 'Orgánica no verificable para validación de entidad');
+        noVerificables.push({
+          ...organica,
+          motivo: error instanceof FirebirdOrganicaCredentialError
+            ? error.code : 'FIREBIRD_VALIDACION_ENTIDAD_FALLIDA'
+        });
+      }
+    }
+
+    // M1: si hay actividad confirmada en otra entidad, el 409 tiene prioridad
+    // sobre los no verificables: la actividad ya está probada.
+    if (activasEnOtras.length > 0) {
+      return { estado: 'ACTIVO_OTRA_ENTIDAD', destino, activasEnOtras, noVerificables };
+    }
+    if (noVerificables.length > 0) {
+      return { estado: 'INDETERMINADO', destino, activasEnOtras, noVerificables };
+    }
+    return { estado: 'LIBRE', destino, activasEnOtras: [], noVerificables: [] };
+  }
+
+  private async listarOrganicasConfiguradas(): Promise<{
+    validas: OrganicaFirebird[];
+    invalidas: OrganicaNoVerificable[];
+  }> {
+    const pool = await getPool();
+    const result = await pool.request().query(`
+      SELECT DISTINCT Org0, Org1
+      FROM config.FirebirdOrganicaCredential
+      WHERE Activo = 1
+    `);
+
+    const validas: OrganicaFirebird[] = [];
+    const invalidas: OrganicaNoVerificable[] = [];
+    for (const row of result.recordset as any[]) {
+      const org0 = String(row.Org0 ?? '');
+      const org1 = String(row.Org1 ?? '');
+      try {
+        validas.push({
+          org0: normalizeFirebirdOrg(org0),
+          org1: normalizeFirebirdOrg(org1)
+        });
+      } catch (error) {
+        // I4: la clave inválida no se ignora; se reporta como no verificable.
+        const motivo = error instanceof FirebirdOrganicaCredentialError
+          ? error.code
+          : 'FIREBIRD_CATALOG_ORGANICA_INVALIDA';
+        invalidas.push({ org0, org1, motivo });
+      }
+    }
+    return { validas, invalidas };
+  }
+
+  private deduplicarOrganicas(organicas: OrganicaFirebird[]): OrganicaFirebird[] {
+    const vistas = new Set<string>();
+    return organicas.filter((organica) => {
+      const clave = `${organica.org0}|${organica.org1}`;
+      if (vistas.has(clave)) return false;
+      vistas.add(clave);
+      return true;
+    });
   }
 
 }

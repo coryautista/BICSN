@@ -236,8 +236,8 @@ export class CatalogoVersionService {
 
     const pool = await connectDatabase();
     const transaction = pool.transaction();
-    await transaction.begin();
     try {
+      await transaction.begin();
       const lock = await transaction.request()
         .input(
           'lockName',
@@ -245,7 +245,8 @@ export class CatalogoVersionService {
           `CATEGORIA-PUESTO-${previa.origen.org0}-${previa.origen.org1}-${previa.origen.org2 ?? ''}-${previa.origen.org3 ?? ''}`,
         )
         .query(
-          `EXEC @result = sys.sp_getapplock @Resource=@lockName, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000;
+          `DECLARE @result INT;
+           EXEC @result = sys.sp_getapplock @Resource=@lockName, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000;
            SELECT @result AS resultado;`,
         );
       if (Number(lock.recordset[0]?.resultado ?? -1) < 0) {
@@ -459,9 +460,12 @@ export class CatalogoVersionService {
             EXEC sys.sp_set_session_context @key = N'CategoriaPuestoMotivo', @value = @motivo;
             EXEC sys.sp_set_session_context @key = N'CategoriaPuestoActor', @value = @actor;
 
-            UPDATE afi.AfiliadoOrg
-            SET CategoriaPuestoOrgId = @nuevoId
-            WHERE CategoriaPuestoOrgId = @origenId;
+            UPDATE afi.AfiliadoOrgVigente
+            SET CategoriaPuestoOrgId = @nuevoId,
+                UpdatedAt = SYSUTCDATETIME(),
+                UpdatedBy = @actor
+            WHERE CategoriaPuestoOrgId = @origenId
+              AND Estado = 'ACTIVA';
 
             EXEC sys.sp_set_session_context @key = N'CategoriaPuestoFechaEfectiva', @value = NULL;
             EXEC sys.sp_set_session_context @key = N'CategoriaPuestoMotivo', @value = NULL;
@@ -473,12 +477,23 @@ export class CatalogoVersionService {
       }
 
       const idsRestantes = [...mapa.keys()];
-      const verificar = await transaction.request().query(`
+      // M4: los IDs se parametrizan en lugar de interpolarse en el SQL.
+      const verificarRequest = transaction.request()
+        .input('catalogoOrigen', sql.BigInt, previa.origen.categoriaPuestoCatalogoId);
+      idsRestantes.forEach((id, indice) => {
+        verificarRequest.input(`restante${indice}`, sql.BigInt, id);
+      });
+      const verificar = await verificarRequest.query(`
         SELECT COUNT(*) AS huerfanas
-        FROM afi.AfiliadoOrg ao
-        JOIN afi.CategoriaPuestoOrg cp ON cp.CategoriaPuestoOrgId = ao.CategoriaPuestoOrgId
-        WHERE cp.CategoriaPuestoCatalogoId = ${previa.origen.categoriaPuestoCatalogoId}
-          AND cp.CategoriaPuestoOrgId NOT IN (${idsRestantes.length > 0 ? idsRestantes.join(',') : '0'})
+        FROM afi.AfiliadoOrgVigente v
+        JOIN afi.CategoriaPuestoOrg cp ON cp.CategoriaPuestoOrgId = v.CategoriaPuestoOrgId
+        WHERE v.Estado = 'ACTIVA'
+          AND cp.CategoriaPuestoCatalogoId = @catalogoOrigen
+          AND cp.CategoriaPuestoOrgId NOT IN (${
+            idsRestantes.length > 0
+              ? idsRestantes.map((_, indice) => `@restante${indice}`).join(',')
+              : 'SELECT CategoriaPuestoOrgId FROM afi.CategoriaPuestoOrg WHERE CategoriaPuestoCatalogoId = @catalogoOrigen'
+          })
       `);
       if (Number(verificar.recordset[0]?.huerfanas ?? 0) > 0) {
         throw new CatalogoPuestoConflictError(
@@ -496,7 +511,7 @@ export class CatalogoVersionService {
         versionCerrada: previa.origen.categoriaPuestoCatalogoId,
       };
     } catch (error: any) {
-      await transaction.rollback();
+      await transaction.rollback().catch(() => undefined);
       if (
         error instanceof CatalogoPuestoConflictError ||
         error instanceof CatalogoPuestoValidationError ||

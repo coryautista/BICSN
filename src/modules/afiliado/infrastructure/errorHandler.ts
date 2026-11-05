@@ -28,7 +28,10 @@ import {
   NoAfiliadosElegiblesError,
   FormatoExtemporaneaDuplicadosEnBDError,
   FormatoExtemporaneaDuplicadosEnLoteError,
-  FormatoExtemporaneaInsertError
+  FormatoExtemporaneaInsertError,
+  InternoActivoOtraEntidadError,
+  InternoValidacionEntidadIncompletaError,
+  AfiliadoYaExisteError
 } from '../domain/errors.js';
 
 const logger = pino({
@@ -102,6 +105,25 @@ export function handleAfiliadoError(error: any, reply: FastifyReply, context?: a
       });
     }
     return reply.code(400).send(fail(error.code || 'VALIDATION_ERROR', error.message));
+  }
+
+  // Alta por cambio de entidad: interno activo en otra entidad (409)
+  if (error instanceof InternoActivoOtraEntidadError) {
+    return reply.code(409).send(
+      fail(error.message, error.code, { organicas: error.organicas })
+    );
+  }
+
+  // Alta por cambio de entidad: credencial faltante, no verificable (503)
+  if (error instanceof InternoValidacionEntidadIncompletaError) {
+    return reply.code(503).send(
+      fail(error.message, error.code, { organicas: error.organicas })
+    );
+  }
+
+  // Guard de duplicidad del alta por interno en la orgánica destino (409)
+  if (error instanceof AfiliadoYaExisteError) {
+    return reply.code(409).send(fail(error.message, error.code, error.details));
   }
 
   // Errores de duplicados en BD para semanas extemporáneas (409)
@@ -190,7 +212,7 @@ export function handleAfiliadoError(error: any, reply: FastifyReply, context?: a
     timestamp: new Date().toISOString()
   }, 'Error no manejado en módulo Afiliado');
 
-  // Incluir el mensaje del error si está disponible, de lo contrario usar mensaje genérico
-  const errorMessage = error.message || 'Error interno del servidor';
-  return reply.code(500).send(fail('INTERNAL_ERROR', errorMessage));
+  // El detalle del error ya quedó en el log estructurado; la respuesta usa un
+  // mensaje genérico para no exponer detalles internos (M10).
+  return reply.code(500).send(fail('Error interno del servidor', 'INTERNAL_ERROR'));
 }

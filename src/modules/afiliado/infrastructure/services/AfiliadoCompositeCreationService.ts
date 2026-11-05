@@ -1,9 +1,25 @@
+import { randomUUID } from 'node:crypto';
+import type { Transaction } from 'mssql';
 import { getPool, sql } from '../../../../db/mssql.js';
 import type { AfiliadoOrg } from '../../../afiliadoOrg/afiliadoOrg.repo.js';
 import type { Movimiento } from '../../../movimiento/movimiento.repo.js';
 import type { Afiliado } from '../../domain/entities/Afiliado.js';
-import { getQuincenaAplicacion } from './AfiliadoQuincenaService.js';
+import {
+  AfiliadoValidationError,
+  AfiliadoYaExisteError,
+  InternoActivoOtraEntidadError,
+  InternoValidacionEntidadIncompletaError
+} from '../../domain/errors.js';
+import { AsignacionesRepository } from '../../../asignaciones/infrastructure/persistence/AsignacionesRepository.js';
+import { AsignacionesFirebirdService } from '../../../asignaciones/infrastructure/firebird/AsignacionesFirebirdService.js';
+import { getQuincenaAplicacion, validarQuincenaAplicacion } from './AfiliadoQuincenaService.js';
 import { syncMovimientoNominaDiasLaborados, validarMovimientoUnicoEnPeriodo } from './MovimientoNominaDiasLaboradosService.js';
+import pino from 'pino';
+
+const logger = pino({
+  name: 'afiliadoCompositeCreation',
+  level: process.env.LOG_LEVEL || 'info'
+});
 
 const MOTIVOS_MOVIMIENTO: Record<number, string> = {
   1: 'ALTA_AFILIADO',
@@ -20,44 +36,64 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
   movimiento: Omit<Movimiento, 'id' | 'afiliadoId' | 'createdAt'>;
 }): Promise<{ afiliado: Afiliado; afiliadoOrg: AfiliadoOrg; movimiento: Movimiento }> {
   const p = await getPool();
-
-  let quincenaAplicacion = data.afiliado.quincenaAplicacion;
-  let anioAplicacion = data.afiliado.anioAplicacion;
-
-  if (quincenaAplicacion === null || quincenaAplicacion === undefined ||
-      anioAplicacion === null || anioAplicacion === undefined) {
-    const calculatedValues = await getQuincenaAplicacion(
-      data.afiliadoOrg.claveOrganica0 || '',
-      data.afiliadoOrg.claveOrganica1,
-      data.afiliadoOrg.claveOrganica2,
-      data.afiliadoOrg.claveOrganica3,
-      data.movimiento.creadoPor ?? undefined
-    );
-    quincenaAplicacion = calculatedValues.quincena;
-    anioAplicacion = calculatedValues.anio;
-
-    console.log(`Quincena calculada para orgánica ${data.afiliadoOrg.claveOrganica0}/${data.afiliadoOrg.claveOrganica1}/${data.afiliadoOrg.claveOrganica2}/${data.afiliadoOrg.claveOrganica3}: ${quincenaAplicacion}, Año: ${anioAplicacion}`);
-  }
-
   const transaction = p.transaction();
-
   try {
+    const internoAlta = Number(data.afiliadoOrg.interno ?? data.afiliado.interno ?? 0);
+    if (data.movimiento.tipoMovimientoId === 1) {
+      if (!Number.isInteger(internoAlta) || internoAlta <= 0) {
+        throw new AfiliadoValidationError('El alta requiere un interno válido.', {
+          field: 'interno', reason: 'interno_requerido_alta'
+        });
+      }
+      await validarEntidadAlta(internoAlta, data.afiliadoOrg);
+    }
     await transaction.begin();
+    if (data.movimiento.tipoMovimientoId === 1) {
+      await validarAfiliadoNoDuplicado(transaction, internoAlta, data.afiliadoOrg);
+    }
+
+    let quincenaAplicacion = data.afiliado.quincenaAplicacion;
+    let anioAplicacion = data.afiliado.anioAplicacion;
+
+    if (quincenaAplicacion === null || quincenaAplicacion === undefined ||
+        anioAplicacion === null || anioAplicacion === undefined) {
+      const calculatedValues = await getQuincenaAplicacion(
+        data.afiliadoOrg.claveOrganica0 || '',
+        data.afiliadoOrg.claveOrganica1,
+        data.afiliadoOrg.claveOrganica2,
+        data.afiliadoOrg.claveOrganica3,
+        data.movimiento.creadoPor ?? undefined,
+        transaction
+      );
+      quincenaAplicacion = calculatedValues.quincena;
+      anioAplicacion = calculatedValues.anio;
+
+      logger.info({
+        claveOrganica0: data.afiliadoOrg.claveOrganica0,
+        claveOrganica1: data.afiliadoOrg.claveOrganica1,
+        claveOrganica2: data.afiliadoOrg.claveOrganica2,
+        claveOrganica3: data.afiliadoOrg.claveOrganica3,
+        quincenaAplicacion,
+        anioAplicacion
+      }, 'Quincena calculada para orgánica');
+    }
+
+    validarQuincenaAplicacion(quincenaAplicacion, anioAplicacion);
     await validarMovimientoUnicoEnPeriodo({
       executor: transaction,
-      interno: data.afiliado.interno,
+      interno: internoAlta > 0 ? internoAlta : data.afiliado.interno,
       quincena: quincenaAplicacion,
       anio: anioAplicacion
     });
 
     let folio = data.afiliado.folio;
     if (!folio || folio === 0) {
-      const folioResult = await p.request().query(`
+      const folioResult = await transaction.request().query(`
         SELECT ISNULL(MAX(folio), 0) + 1 AS nextFolio
-        FROM afi.Afiliado
+        FROM afi.Afiliado WITH (UPDLOCK, HOLDLOCK)
       `);
       folio = folioResult.recordset[0].nextFolio;
-      console.log(`Folio auto-generado: ${folio}`);
+      logger.info({ folio }, 'Folio auto-generado');
     }
 
     const afiliadoRequest = transaction.request()
@@ -82,7 +118,7 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
       .input('sexo', sql.Char(1), data.afiliado.sexo)
       .input('correoElectronico', sql.NVarChar(255), data.afiliado.correoElectronico)
       .input('estatus', sql.Bit, data.afiliado.estatus)
-      .input('interno', sql.Int, data.afiliado.interno)
+      .input('interno', sql.Int, data.movimiento.tipoMovimientoId === 1 ? internoAlta : data.afiliado.interno)
       .input('noEmpleado', sql.VarChar(20), data.afiliado.noEmpleado)
       .input('localidad', sql.NVarChar(150), data.afiliado.localidad)
       .input('municipio', sql.NVarChar(150), data.afiliado.municipio)
@@ -130,9 +166,12 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
     const afiliadoRow = afiliadoResult.recordset[0];
     const afiliadoId = afiliadoRow.id;
 
-    console.log(`Afiliado creado - ID: ${afiliadoId}, Folio: ${afiliadoRow.folio}, QuincenaAplicacion: ${afiliadoRow.quincenaAplicacion}, AnioAplicacion: ${afiliadoRow.anioAplicacion}`);
+    logger.info(
+      { afiliadoId, folio: afiliadoRow.folio, quincenaAplicacion: afiliadoRow.quincenaAplicacion, anioAplicacion: afiliadoRow.anioAplicacion },
+      'Afiliado creado'
+    );
 
-    const hasNumQuinquenios = (await p.request().query(`
+    const hasNumQuinquenios = (await transaction.request().query(`
       SELECT COL_LENGTH('afi.AfiliadoOrg', 'numQuinquenios') AS len
     `)).recordset[0]?.len != null;
 
@@ -146,7 +185,7 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
       .input('claveOrganica1', sql.VarChar(30), data.afiliadoOrg.claveOrganica1)
       .input('claveOrganica2', sql.VarChar(30), data.afiliadoOrg.claveOrganica2)
       .input('claveOrganica3', sql.VarChar(30), data.afiliadoOrg.claveOrganica3)
-      .input('interno', sql.Int, data.afiliadoOrg.interno)
+      .input('interno', sql.Int, data.movimiento.tipoMovimientoId === 1 ? internoAlta : data.afiliadoOrg.interno)
       .input('sueldo', sql.Decimal(12, 2), data.afiliadoOrg.sueldo)
       .input('otrasPrestaciones', sql.Decimal(12, 2), data.afiliadoOrg.otrasPrestaciones)
       .input('quinquenios', sql.Decimal(12, 2), data.afiliadoOrg.quinquenios)
@@ -162,7 +201,13 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
       .input('aplicar', sql.Bit, data.afiliadoOrg.aplicar)
       .input('bc', sql.VarChar(30), data.afiliadoOrg.bc)
       .input('porcentaje', sql.Decimal(9, 4), data.afiliadoOrg.porcentaje)
-      .input('categoriaPuestoOrgId', sql.BigInt, data.afiliadoOrg.categoriaPuestoOrgId ?? null)
+      .input(
+        'categoriaPuestoOrgId',
+        sql.BigInt,
+        data.movimiento.tipoMovimientoId === 1
+          ? null
+          : data.afiliadoOrg.categoriaPuestoOrgId ?? null
+      )
       .input('ctxFechaEfectiva', sql.Date, data.movimiento.fechaMovimiento ? new Date(data.movimiento.fechaMovimiento) : new Date())
       .input('ctxMotivo', sql.NVarChar(500), MOTIVOS_MOVIMIENTO[data.movimiento.tipoMovimientoId] ?? `MOVIMIENTO_${data.movimiento.tipoMovimientoId}`)
       .input('ctxActor', sql.NVarChar(100), data.movimiento.creadoPorUid
@@ -210,6 +255,75 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
     `);
 
     const afiliadoOrgRow = afiliadoOrgResult.recordset[0];
+
+    // F6: el alta coloca la categoría en la relación vigente; AfiliadoOrg queda
+    // como histórico sin categoría. Los movimientos no alta conservan su
+    // comportamiento anterior para no alterar CS/bajas legacy.
+    if (data.movimiento.tipoMovimientoId === 1 && data.afiliadoOrg.categoriaPuestoOrgId) {
+      const internoVigente = Number(data.afiliadoOrg.interno ?? data.afiliado.interno ?? 0);
+      if (!Number.isInteger(internoVigente) || internoVigente <= 0) {
+        throw new AfiliadoValidationError(
+          'El alta requiere un interno válido para registrar la relación vigente.',
+          { field: 'interno', reason: 'interno_requerido_alta' }
+        );
+      }
+      const asignacionesRepo = new AsignacionesRepository(p);
+      const actor = data.movimiento.creadoPorUid
+        ?? (data.movimiento.creadoPor != null ? String(data.movimiento.creadoPor) : 'SISTEMA');
+      const fechaEfectiva = data.movimiento.fechaMovimiento
+        ? new Date(data.movimiento.fechaMovimiento)
+        : new Date();
+
+      await asignacionesRepo.setCategoriaPuestoContext(transaction, {
+        fechaEfectiva,
+        motivo: 'ALTA_AFILIADO',
+        actor,
+        operacionUuid: randomUUID()
+      });
+      await asignacionesRepo.setVigenteSkipHistorico(transaction, false);
+      await asignacionesRepo.setHistoricoAllowApply(transaction, false);
+      try {
+        const upsert = await asignacionesRepo.upsertVigenteDesdeAsignacion(transaction, {
+          afiliadoId,
+          interno: internoVigente,
+          claveOrganica0: data.afiliadoOrg.claveOrganica0 ?? '',
+          claveOrganica1: data.afiliadoOrg.claveOrganica1,
+          claveOrganica2: data.afiliadoOrg.claveOrganica2,
+          claveOrganica3: data.afiliadoOrg.claveOrganica3,
+          categoriaPuestoOrgId: data.afiliadoOrg.categoriaPuestoOrgId,
+          sueldoBrutoMensual: data.afiliadoOrg.sueldo ?? 0,
+          porcentaje: data.afiliadoOrg.porcentaje ?? 0,
+          bc: data.afiliadoOrg.bc,
+          afiliadoOrgIdOrigen: Number(afiliadoOrgRow.id),
+          fechaInicio: fechaEfectiva,
+          actor
+        });
+        if (!upsert.afiliadoOrgVigenteId) {
+          throw new Error('AFILIADO_ORG_VIGENTE_ALTA_NO_CREADA');
+        }
+
+        // M9: si la vigente ya existía (carrera con el guard de duplicidad),
+        // re-vincular la identidad al afiliado/org recién creados.
+        if (!upsert.inserted) {
+          await transaction.request()
+            .input('afiliadoOrgVigenteId', sql.BigInt, upsert.afiliadoOrgVigenteId)
+            .input('afiliadoId', sql.Int, afiliadoId)
+            .input('afiliadoOrgIdOrigen', sql.BigInt, Number(afiliadoOrgRow.id))
+            .input('actor', sql.NVarChar(100), actor)
+            .query(`
+              UPDATE afi.AfiliadoOrgVigente
+              SET AfiliadoId = @afiliadoId,
+                  AfiliadoOrgIdOrigen = @afiliadoOrgIdOrigen,
+                  UpdatedAt = SYSUTCDATETIME(),
+                  UpdatedBy = @actor
+              WHERE AfiliadoOrgVigenteId = @afiliadoOrgVigenteId
+                AND Estado = 'ACTIVA';
+            `);
+        }
+      } finally {
+        await asignacionesRepo.clearCategoriaPuestoContext(transaction).catch(() => undefined);
+      }
+    }
 
     const movimientoResult = await transaction.request()
       .input('quincenaId', sql.VarChar(30), data.movimiento.quincenaId)
@@ -300,7 +414,119 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
       }
     };
   } catch (error) {
-    await transaction.rollback();
+    await transaction.rollback().catch((rollbackError) => {
+      logger.warn({ err: rollbackError }, 'Rollback no disponible; se conserva el error original');
+    });
     throw error;
+  }
+}
+
+/**
+ * B1: validación obligatoria de entidad en toda alta con interno > 0, para que
+ * las rutas de captura que usan el composite no la omitan. M6: valida el
+ * formato de org0/org1 antes de normalizar (400, no 500).
+ */
+async function validarEntidadAlta(
+  interno: number,
+  afiliadoOrg: { claveOrganica0: string | null; claveOrganica1: string | null }
+): Promise<void> {
+  const org0 = afiliadoOrg.claveOrganica0;
+  const org1 = afiliadoOrg.claveOrganica1;
+
+  if (!org0 || !org1) {
+    throw new AfiliadoValidationError(
+      'El alta requiere orgánica 0 y 1 para validar la entidad del interno.',
+      { field: 'claveOrganica', reason: 'organica_requerida_alta' }
+    );
+  }
+  for (const [campo, valor] of [['claveOrganica0', org0], ['claveOrganica1', org1]] as const) {
+    const normalizado = String(valor ?? '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{1,2}$/.test(normalizado)) {
+      throw new AfiliadoValidationError(
+        `El alta requiere ${campo} con 1 o 2 caracteres alfanuméricos (recibido: ${valor}).`,
+        { field: campo, reason: 'organica_invalida_alta' }
+      );
+    }
+  }
+
+  const asignacionesFirebird = new AsignacionesFirebirdService();
+  const resultado = await asignacionesFirebird.internoActivoEnOtraEntidad(interno, org0, org1);
+
+  if (resultado.activasEnOtras.length > 0) {
+    throw new InternoActivoOtraEntidadError(resultado.activasEnOtras);
+  }
+  if (resultado.noVerificables.length > 0) {
+    throw new InternoValidacionEntidadIncompletaError(resultado.noVerificables);
+  }
+}
+
+/**
+ * B2: guard de duplicidad del alta. Antes de insertar afi.Afiliado verifica por
+ * interno si ya existe un afiliado en la orgánica destino (afi.AfiliadoOrg) o
+ * una relación ACTIVA en afi.AfiliadoOrgVigente; si hay, 409
+ * AFILIADO_YA_EXISTE. No se duplica por CURP/RFC.
+ */
+async function validarAfiliadoNoDuplicado(
+  transaction: Transaction,
+  interno: number,
+  afiliadoOrg: {
+    claveOrganica0: string | null;
+    claveOrganica1: string | null;
+    claveOrganica2: string | null;
+    claveOrganica3: string | null;
+  }
+): Promise<void> {
+  const organica = {
+    org0: afiliadoOrg.claveOrganica0 ?? '',
+    org1: afiliadoOrg.claveOrganica1 ?? '',
+    org2: afiliadoOrg.claveOrganica2 ?? null,
+    org3: afiliadoOrg.claveOrganica3 ?? null
+  };
+
+  const result = await transaction.request()
+    .input('interno', sql.Int, interno)
+    .input('org0', sql.VarChar(30), organica.org0)
+    .input('org1', sql.VarChar(30), organica.org1)
+    .input('org2', sql.VarChar(30), organica.org2)
+    .input('org3', sql.VarChar(30), organica.org3)
+    .query(`
+      SELECT TOP 1
+        ao.afiliadoId AS afiliadoIdExistente,
+        ao.id AS afiliadoOrgIdExistente,
+        'AFILIADO_ORG' AS fuente
+      FROM afi.AfiliadoOrg ao WITH (UPDLOCK, HOLDLOCK)
+      INNER JOIN afi.Afiliado a ON a.id = ao.afiliadoId
+      WHERE a.interno = @interno
+        AND ISNULL(ao.claveOrganica0, '') = ISNULL(@org0, '')
+        AND ISNULL(ao.claveOrganica1, '') = ISNULL(@org1, '')
+        AND ISNULL(ao.claveOrganica2, '') = ISNULL(@org2, '')
+        AND ISNULL(ao.claveOrganica3, '') = ISNULL(@org3, '');
+
+      SELECT TOP 1
+        v.AfiliadoId AS afiliadoIdExistente,
+        v.AfiliadoOrgIdOrigen AS afiliadoOrgIdExistente,
+        'AFILIADO_ORG_VIGENTE' AS fuente
+      FROM afi.AfiliadoOrgVigente v WITH (UPDLOCK, HOLDLOCK)
+      WHERE v.Interno = @interno
+        AND v.Estado = 'ACTIVA'
+        AND ISNULL(v.ClaveOrganica0, '') = ISNULL(@org0, '')
+        AND ISNULL(v.ClaveOrganica1, '') = ISNULL(@org1, '')
+        AND ISNULL(v.ClaveOrganica2, '') = ISNULL(@org2, '')
+        AND ISNULL(v.ClaveOrganica3, '') = ISNULL(@org3, '');
+    `);
+
+  if (!Array.isArray(result.recordsets) || result.recordsets.length < 2) {
+    throw new Error('AFILIADO_DUPLICIDAD_NO_VERIFICABLE');
+  }
+  const [porAfiliadoOrg, porVigente] = result.recordsets;
+  const duplicado = porAfiliadoOrg[0] ?? porVigente[0] ?? null;
+  if (duplicado) {
+    throw new AfiliadoYaExisteError({
+      interno,
+      organica,
+      afiliadoIdExistente: duplicado.afiliadoIdExistente == null ? null : Number(duplicado.afiliadoIdExistente),
+      afiliadoOrgIdExistente: duplicado.afiliadoOrgIdExistente == null ? null : Number(duplicado.afiliadoOrgIdExistente),
+      fuente: String(duplicado.fuente) as 'AFILIADO_ORG' | 'AFILIADO_ORG_VIGENTE'
+    });
   }
 }

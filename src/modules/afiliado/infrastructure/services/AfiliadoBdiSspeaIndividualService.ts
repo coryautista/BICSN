@@ -1,6 +1,15 @@
 import { getPool, sql } from '../../../../db/mssql.js';
 import { getMovimientosByAfiliadoId } from '../../../movimiento/movimiento.repo.js';
 import { migrarMovimientoAFirebird } from '../firebird/FirebirdMovimientoService.js';
+import { inactivarVigentesDeBajasAplicadas } from './AfiliadoOrgVigenteLifecycleService.js';
+import type { ResultadoMigracionFirebird } from '../firebird/FirebirdMovimientoService.js';
+import type { Movimiento } from '../../../movimiento/movimiento.repo.js';
+import pino from 'pino';
+
+const logger = pino({
+  name: 'afiliadoBdiSspeaIndividual',
+  level: process.env.LOG_LEVEL || 'info'
+});
 
 export interface AplicarBDIsspeaIndividualParams {
   afiliadoId: number;
@@ -36,7 +45,7 @@ async function getAfiliadoElegiblePorOrganica(afiliadoId: number, org0: string, 
     .query(`
       SELECT TOP 1
         a.id, a.folio, a.nombre, a.apellidoPaterno, a.apellidoMaterno,
-        a.numValidacion, a.estatus, s.nombreStatus as statusActual
+        a.interno, a.numValidacion, a.estatus, s.nombreStatus as statusActual
       FROM afi.Afiliado a
       INNER JOIN afi.AfiliadoOrg ao ON a.id = ao.afiliadoId
       LEFT JOIN afi.AfiliadoStatusControl s ON a.numValidacion = s.numValidacion AND s.activo = 1
@@ -49,7 +58,11 @@ async function getAfiliadoElegiblePorOrganica(afiliadoId: number, org0: string, 
   return result.recordset[0] || null;
 }
 
-async function actualizarAfiliadoAplicadoIndividual(params: AplicarBDIsspeaIndividualParams): Promise<void> {
+async function actualizarAfiliadoAplicadoIndividual(
+  params: AplicarBDIsspeaIndividualParams,
+  resultados: ResultadoMigracionFirebird[],
+  movimientos: Movimiento[]
+): Promise<void> {
   const p = await getPool();
   const transaction = p.transaction();
 
@@ -75,6 +88,7 @@ async function actualizarAfiliadoAplicadoIndividual(params: AplicarBDIsspeaIndiv
         WHERE id = @afiliadoId
       `);
 
+    await inactivarVigentesDeBajasAplicadas(transaction, resultados, movimientos, params.usuarioId, params.afiliadoId);
     await transaction.commit();
   } catch (error) {
     try {
@@ -113,10 +127,11 @@ export async function aplicarBDIsspeaIndividual(params: AplicarBDIsspeaIndividua
     try {
       resultadoMigracion = await migrarMovimientoAFirebird(movimiento, params.org0, params.org1);
     } catch (error: any) {
+      logger.error({ err: error, movimientoId: movimiento.id }, 'Error al migrar movimiento individual');
       resultadoMigracion = {
         exito: false,
         cveError: -1,
-        nomError: `Error inesperado: ${error.message || String(error)}`,
+        nomError: 'Error inesperado al migrar movimiento',
         movimientoId: movimiento.id,
         tipoMovimientoId: movimiento.tipoMovimientoId,
         codigoMovimiento: null
@@ -149,7 +164,7 @@ export async function aplicarBDIsspeaIndividual(params: AplicarBDIsspeaIndividua
     };
   }
 
-  await actualizarAfiliadoAplicadoIndividual(params);
+  await actualizarAfiliadoAplicadoIndividual(params, resultadosMovimientos, movimientosActivos);
 
   return {
     afiliadoId: afiliado.id,

@@ -1401,28 +1401,26 @@ export async function aplicarBDIsspeaLote(
             afiliadoId: afiliado.id,
             usuarioId,
             ipAddress,
-            userAgent
+            userAgent,
+            resultadosMovimientos,
+            movimientos: movimientosActivos
           });
 
           logger.debug({
             operation: 'aplicarBDIsspeaLote',
             step: 'spCambiarStatusAfiliadoEjecutado',
             afiliadoId: afiliado.id,
-            sqlExecuted: updateResult.sqlCambioEstado
+            updateTimeMs: updateResult.updateTimeMs
           }, 'SP ejecutado: spCambiarStatusAfiliado');
 
           logger.debug({
             operation: 'aplicarBDIsspeaLote',
             step: 'afiliadoMarcadoCompleto',
-            afiliadoId: afiliado.id,
-            sqlExecuted: updateResult.sqlMarcarCompleto
+            afiliadoId: afiliado.id
           }, 'Afiliado marcado como completo');
 
           estadoActualizado = true;
 
-          console.log(`      ✅ Estado actualizado en SQL Server (${updateResult.updateTimeMs}ms)`);
-          console.log(`         Estado: ${afiliado.statusActual} → Aplicado a la BDIsspea (7)`);
-          console.log(`         afiliadosComplete: 0 → 1`);
           
           logger.info({
             operation: 'aplicarBDIsspeaLote',

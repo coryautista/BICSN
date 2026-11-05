@@ -2,6 +2,15 @@ import { getPool, sql } from '../../../../db/mssql.js';
 import { getMovimientosByAfiliadoId } from '../../../movimiento/movimiento.repo.js';
 import { migrarMovimientoAFirebird } from '../firebird/FirebirdMovimientoService.js';
 import { getAfiliadoById } from './AfiliadoPersistenceService.js';
+import { inactivarVigentesDeBajasAplicadas } from './AfiliadoOrgVigenteLifecycleService.js';
+import type { ResultadoMigracionFirebird } from '../firebird/FirebirdMovimientoService.js';
+import type { Movimiento } from '../../../movimiento/movimiento.repo.js';
+import pino from 'pino';
+
+const logger = pino({
+  name: 'afiliadoBdiSspeaLote',
+  level: process.env.LOG_LEVEL || 'info'
+});
 
 interface BitacoraAplicarQna {
   afectacionId: number;
@@ -153,32 +162,14 @@ export async function actualizarAfiliadoAplicadoBdiSspea(params: {
   usuarioId: string;
   ipAddress?: string;
   userAgent?: string;
+  resultadosMovimientos: ResultadoMigracionFirebird[];
+  movimientos: Movimiento[];
 }): Promise<{
   updateTimeMs: number;
-  sqlCambioEstado: string;
-  sqlMarcarCompleto: string;
 }> {
   const p = await getPool();
   const transaction = p.transaction();
   const updateStart = Date.now();
-
-  const sqlCambioEstado = `
-    EXEC dbo.spCambiarStatusAfiliado 
-      @afiliadoId = ${params.afiliadoId}, 
-      @numValidacionNuevo = 7,
-      @usuarioId = '${params.usuarioId}',
-      @motivo = 'Aplicación masiva a BDIsspea',
-      @observaciones = 'Cambio automático después de migración exitosa a Firebird',
-      @ipAddress = '${params.ipAddress || 'N/A'}',
-      @userAgent = '${params.userAgent || 'N/A'}'
-  `;
-
-  const sqlMarcarCompleto = `
-    UPDATE afi.Afiliado 
-    SET afiliadosComplete = 1, 
-        updatedAt = SYSUTCDATETIME()
-    WHERE id = ${params.afiliadoId}
-  `;
 
   try {
     await transaction.begin();
@@ -202,12 +193,13 @@ export async function actualizarAfiliadoAplicadoBdiSspea(params: {
         WHERE id = @afiliadoId
       `);
 
+    await inactivarVigentesDeBajasAplicadas(
+      transaction, params.resultadosMovimientos, params.movimientos, params.usuarioId, params.afiliadoId
+    );
     await transaction.commit();
 
     return {
-      updateTimeMs: Date.now() - updateStart,
-      sqlCambioEstado,
-      sqlMarcarCompleto
+      updateTimeMs: Date.now() - updateStart
     };
   } catch (error) {
     try {
@@ -501,11 +493,15 @@ export async function aplicarBDIsspeaLote(
         let resultadoMigracion;
         try {
           resultadoMigracion = await migrarMovimientoAFirebird(movimiento, org0, org1);
+          // El resultado operativo conserva parámetros tipados, no SQL interpolado.
+          const { sqlExecuted: _sqlExecuted, ...resultadoSeguro } = resultadoMigracion;
+          resultadoMigracion = resultadoSeguro;
         } catch (error: any) {
+          logger.error({ err: error, movimientoId: movimiento.id }, 'Error al migrar movimiento');
           resultadoMigracion = {
             exito: false,
             cveError: -1,
-            nomError: `Error inesperado: ${error.message}`,
+            nomError: 'Error inesperado al migrar movimiento',
             movimientoId: movimiento.id,
             tipoMovimientoId: movimiento.tipoMovimientoId,
             codigoMovimiento: null
@@ -554,9 +550,12 @@ export async function aplicarBDIsspeaLote(
           afiliadoId: afiliado.id,
           usuarioId,
           ipAddress,
-          userAgent
+          userAgent,
+          resultadosMovimientos,
+          movimientos: movimientosActivos
         });
       } catch (errorSQL: any) {
+        logger.error({ err: errorSQL, afiliadoId: afiliado.id }, 'Firebird aplicado; falló la transacción SQL');
         resultadosProcesamiento.push({
           afiliadoId: afiliado.id,
           folio: afiliado.folio,
@@ -564,7 +563,7 @@ export async function aplicarBDIsspeaLote(
           estadoAnterior: afiliado.statusActual,
           estadoNuevo: null,
           exito: false,
-          mensaje: `⚠️ INCONSISTENCIA: Movimientos migrados a Firebird exitosamente pero falló actualización SQL Server: ${errorSQL.message}`,
+          mensaje: 'INCONSISTENCIA: Movimientos migrados a Firebird pero falló la actualización SQL Server; requiere reconciliación.',
           movimientos: resultadosMovimientos,
           inconsistenciaDetectada: true
         });
@@ -594,6 +593,7 @@ export async function aplicarBDIsspeaLote(
         movimientos: resultadosMovimientos
       });
     } catch (error: any) {
+      logger.error({ err: error, afiliadoId: afiliado.id }, 'Error al procesar afiliado');
       resultadosProcesamiento.push({
         afiliadoId: afiliado.id,
         folio: afiliado.folio,
@@ -601,12 +601,10 @@ export async function aplicarBDIsspeaLote(
         estadoAnterior: afiliado.statusActual,
         estadoNuevo: null,
         exito: false,
-        mensaje: `Error al procesar afiliado: ${error.message}`,
+        mensaje: 'Error interno al procesar afiliado',
         movimientos: [],
         error: {
-          message: error.message,
-          code: error.code,
-          name: error.name
+          code: 'INTERNAL_ERROR'
         }
       });
     }

@@ -2,7 +2,8 @@ import {
   NotFoundError,
   ValidationError,
   BusinessRuleViolationError,
-  DatabaseError
+  DatabaseError,
+  DomainError
 } from '../../../utils/errors.js';
 
 /**
@@ -185,5 +186,62 @@ export class FormatoExtemporaneaDuplicadosEnLoteError extends ValidationError {
 export class FormatoExtemporaneaInsertError extends DatabaseError {
   constructor(message: string, details?: any) {
     super(`Error al insertar semanas extemporáneas: ${message}`, details);
+  }
+}
+
+/**
+ * Errores del alta por cambio de entidad (F5). El interno puede estar activo en
+ * otra entidad o no ser verificable por falta de credencial Firebird.
+ */
+export class InternoActivoOtraEntidadError extends DomainError {
+  public readonly organicas: Array<{ org0: string; org1: string }>;
+
+  constructor(organicas: Array<{ org0: string; org1: string }>) {
+    const lista = organicas.map((organica) => `${organica.org0}/${organica.org1}`).join(', ');
+    super(
+      `INTERNO_ACTIVO_OTRA_ENTIDAD: el interno ya está activo en ${lista}`,
+      'INTERNO_ACTIVO_OTRA_ENTIDAD',
+      409,
+      { organicas }
+    );
+    this.organicas = organicas;
+  }
+}
+
+export class InternoValidacionEntidadIncompletaError extends DomainError {
+  public readonly organicas: Array<{ org0: string; org1: string; motivo: string }>;
+
+  constructor(organicas: Array<{ org0: string; org1: string; motivo: string }>) {
+    const lista = organicas.map((organica) => `${organica.org0}/${organica.org1}`).join(', ');
+    super(
+      `INTERNO_VALIDACION_ENTIDAD_INCOMPLETA: no se pudo verificar el interno en ${lista}`,
+      'INTERNO_VALIDACION_ENTIDAD_INCOMPLETA',
+      503,
+      { organicas }
+    );
+    this.organicas = organicas;
+  }
+}
+
+/**
+ * Guard de duplicidad del alta: ya existe un afiliado con el mismo interno en la
+ * orgánica destino (afi.AfiliadoOrg) o una relación ACTIVA en
+ * afi.AfiliadoOrgVigente. No se duplica por CURP/RFC.
+ */
+export class AfiliadoYaExisteError extends DomainError {
+  constructor(details: {
+    interno: number;
+    organica: { org0: string; org1: string; org2: string | null; org3: string | null };
+    afiliadoIdExistente?: number | null;
+    afiliadoOrgIdExistente?: number | null;
+    fuente: 'AFILIADO_ORG' | 'AFILIADO_ORG_VIGENTE';
+  }) {
+    super(
+      `AFILIADO_YA_EXISTE: ya existe un afiliado con el interno ${details.interno} `
+      + `en la orgánica ${details.organica.org0}/${details.organica.org1}`,
+      'AFILIADO_YA_EXISTE',
+      409,
+      details
+    );
   }
 }

@@ -196,10 +196,11 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
     preHandler: [requireAuth, requireRole('admin')],
     schema: {
       description:
-        'Asigna o cambia la categoría de puesto de un afiliado. La relación se resuelve solo por interno + orgánica. ' +
-        'Compara la base de cotización calculada (bruto * porcentaje / 100) contra Firebird (tolerancia 0.01). ' +
-        'Si difiere exige confirmarMovimiento=true e inserta un movimiento CS estatus A pendiente de aprobación, ' +
-        'sin actualizar AfiliadoOrg; si coincide actualiza AfiliadoOrg y el trigger escribe el histórico cuando cambia la categoría.',
+        'Asigna o cambia la categoría de puesto de un afiliado. La relación se resuelve solo por interno + orgánica; ' +
+        'si no existe relación activa, crea únicamente la relación vigente (sin alta de afiliado ni de AfiliadoOrg). ' +
+        'Compara la base de cotización calculada (bruto * porcentaje / 100) contra Firebird (tolerancia de centavos). ' +
+        'Si difiere exige confirmarMovimiento=true e inserta un movimiento CS estatus A con histórico PENDIENTE, ' +
+        'sin actualizar la relación vigente; si coincide actualiza AfiliadoOrgVigente y el trigger escribe el histórico EFECTIVA.',
       summary: 'Asignar categoría de puesto a afiliado',
       tags: ['asignaciones'],
       security: [{ bearerAuth: [] }],
@@ -223,6 +224,11 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
             type: 'boolean',
             description:
               'Confirmación explícita del usuario. Si se requiere movimiento CS y no es true, responde 409 ASIGNACION_CONFIRMACION_REQUERIDA sin escribir.'
+          },
+          esAltaCambioEntidad: {
+            type: 'boolean',
+            description:
+              'Excepción al bloqueo SUELDO_MENOR_BLOQUEADO, solo para altas por cambio de entidad.'
           }
         }
       },
@@ -235,6 +241,16 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
           }
         },
         400: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            error: {
+              type: 'object',
+              properties: { code: { type: 'string' }, message: { type: 'string' } }
+            }
+          }
+        },
+        404: {
           type: 'object',
           properties: {
             ok: { type: 'boolean' },
@@ -288,7 +304,7 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
   app.post('/asignaciones/movimientos/:movimientoId/aprobar', {
     preHandler: [requireAuth, requireRole('admin')],
     schema: {
-      description: 'Aprueba un movimiento CS pendiente (tipo 5, estatus A): aplica el snapshot a Firebird y actualiza afi.AfiliadoOrg dentro de la transacción.',
+      description: 'Aprueba un movimiento CS pendiente (tipo 5, estatus A): aplica el snapshot a Firebird, actualiza afi.AfiliadoOrgVigente y marca el histórico EFECTIVA dentro de la transacción.',
       summary: 'Aprobar movimiento CS de asignación',
       tags: ['asignaciones'],
       security: [{ bearerAuth: [] }],
@@ -382,7 +398,7 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
   app.post('/asignaciones/movimientos/:movimientoId/rechazar', {
     preHandler: [requireAuth, requireRole('admin')],
     schema: {
-      description: 'Rechaza un movimiento CS pendiente (tipo 5, estatus A): lo marca como C sin tocar afi.AfiliadoOrg.',
+      description: 'Rechaza un movimiento CS pendiente (tipo 5, estatus A): lo marca como C, marca el histórico RECHAZADA y no toca la relación vigente.',
       summary: 'Rechazar movimiento CS de asignación',
       tags: ['asignaciones'],
       security: [{ bearerAuth: [] }],
