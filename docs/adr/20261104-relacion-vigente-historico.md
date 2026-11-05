@@ -135,3 +135,12 @@ parte de esta extensión. La validación se limita a compilación, lint, build y
 `git diff --check`: backend `npm run build` sin errores, frontend `npm run
 typecheck`, `npx eslint` del archivo nuevo y `npm run build` correctos, y
 `git diff --check` sin errores en ambos repos (solo avisos LF→CRLF).
+
+## Autorizacion sin Firebird (2026-11-05)
+
+El modulo de asignaciones agrega el estado `AUTORIZADO` al historico. Autorizar
+un CS ya no invoca `DP_EDITA_ENTIDAD` ni cambia `afi.AfiliadoOrgVigente`: solo
+habilita el movimiento para el flujo existente de quincena. Al aplicar la
+quincena, `consumirCategoriasAutorizadas` actualiza la vigente con el snapshot
+del historico y lo marca `EFECTIVA` con `FechaEfectivaAplicada`. El proceso
+de aplicacion a Firebird no cambia. Migraciones: `20261104_43` y `_44`.

@@ -10,7 +10,6 @@ import {
   AsignacionConflictError,
   AsignacionQueryError
 } from '../../domain/errors.js';
-import { resolverSueldoFirebirdCategoriaPuesto } from '../../../afiliado/domain/services/SueldoCategoriaPuestoPolicy.js';
 import { AsignacionCredencialOrganicaError } from '../../domain/errors.js';
 import { normalizarOrganica } from '../../domain/organica.js';
 import pino from 'pino';
@@ -160,30 +159,18 @@ export class GetRelacionActualAsignacionQuery {
       let diferencias: DiferenciaCampo[] = [];
       let estado: RelacionActualResultado['estado'] = 'CONSISTENTE';
 
-      // Regla 17: AfiliadoOrg.sueldo es el bruto mensual; Firebird recibe la
-      // base round2(bruto * porcentaje / 100) para AL/CS. El diff es BASE vs BASE.
+      // La decisión de asignación compara el bruto mensual con Firebird.
       const sueldoBrutoSql = relacionRow.relacion.sueldo;
-      const porcentajeSql = relacionRow.relacion.porcentaje;
-      const baseSql =
-        sueldoBrutoSql !== null &&
-        porcentajeSql !== null &&
-        Number.isFinite(sueldoBrutoSql) &&
-        sueldoBrutoSql >= 0 &&
-        Number.isFinite(porcentajeSql) &&
-        porcentajeSql > 0 &&
-        porcentajeSql <= 100
-          ? resolverSueldoFirebirdCategoriaPuesto('CS', sueldoBrutoSql, porcentajeSql)
-          : null;
+      const baseSql = sueldoBrutoSql !== null && Number.isFinite(sueldoBrutoSql)
+        && sueldoBrutoSql >= 0 ? sueldoBrutoSql : null;
 
-      // m5: la base puede no ser calculable (bruto/% ausentes o inválidos). En
-      // ese caso no existe comparación base-vs-base posible.
+      // Se conserva el nombre del campo de contrato por compatibilidad.
       const baseCalculable = baseSql !== null;
 
       if (!firebird) {
         estado = 'SIN_FIREBIRD';
       } else if (!baseCalculable) {
-        // m5: sin base calculable no se marca requiereMovimiento por una
-        // comparación de strings contra null; el estado lo declara explícito.
+        // Sin sueldo calculable no se marca requiereMovimiento.
         estado = 'DETERMINADO_POR_PORCENTAJE';
       } else {
         const candidatos: DiferenciaCampo[] = [

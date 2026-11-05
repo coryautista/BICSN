@@ -124,6 +124,92 @@ export async function inactivarVigentesDeBajasAplicadas(
   }
 }
 
+/**
+ * Consume las autorizaciones de categoría cuando la quincena aplica sus CS.
+ * Solo actúa sobre históricos AUTORIZADO; los movimientos legacy no tienen
+ * histórico y se ignoran. Se ejecuta después de que Firebird confirmó el
+ * movimiento, sin cambiar cómo se aplicó.
+ */
+export async function consumirCategoriasAutorizadas(
+  movimientoIds: number[],
+  actor: string
+): Promise<void> {
+  const ids = movimientoIds.filter((id) => Number.isInteger(id) && id > 0);
+  if (ids.length === 0) return;
+
+  const pool = await getPool();
+  const transaction = pool.transaction();
+  await transaction.begin();
+  try {
+    const request = new sql.Request(transaction)
+      .input('actor', sql.NVarChar(100), actor)
+      .input('idsJson', sql.NVarChar(sql.MAX), JSON.stringify(ids));
+
+    await request.query(`
+      DECLARE @ids TABLE (MovimientoId INT);
+      INSERT INTO @ids (MovimientoId)
+      SELECT DISTINCT value FROM OPENJSON(@idsJson);
+
+      EXEC sys.sp_set_session_context @key = N'CategoriaPuestoVigenteSkipHistorico', @value = 1;
+      EXEC sys.sp_set_session_context @key = N'CategoriaPuestoHistAllowApply', @value = 1;
+
+      ;WITH h AS (
+        SELECT
+          h.AfiliadoOrgCategoriaHistoricoId,
+          h.AfiliadoOrgVigenteId,
+          h.MovimientoId,
+          h.CategoriaPuestoOrgIdNuevo,
+          h.SueldoBrutoMensualNuevo,
+          h.PorcentajeNuevo,
+          h.BcNuevo,
+          ROW_NUMBER() OVER (PARTITION BY h.MovimientoId ORDER BY h.AfiliadoOrgCategoriaHistoricoId DESC) AS rn
+        FROM afi.AfiliadoOrgVigenteCategoriaHistorico h
+        INNER JOIN @ids i ON i.MovimientoId = h.MovimientoId
+        WHERE h.Estado = 'AUTORIZADO'
+      )
+      UPDATE v
+      SET v.CategoriaPuestoOrgId = h.CategoriaPuestoOrgIdNuevo,
+          v.SueldoBrutoMensual = h.SueldoBrutoMensualNuevo,
+          v.Porcentaje = h.PorcentajeNuevo,
+          v.Bc = h.BcNuevo,
+          v.UpdatedAt = SYSUTCDATETIME(),
+          v.UpdatedBy = @actor
+      FROM afi.AfiliadoOrgVigente v
+      INNER JOIN h ON h.AfiliadoOrgVigenteId = v.AfiliadoOrgVigenteId AND h.rn = 1
+      WHERE v.Estado = 'ACTIVA';
+
+      ;WITH h AS (
+        SELECT
+          h.AfiliadoOrgCategoriaHistoricoId,
+          ROW_NUMBER() OVER (PARTITION BY h.MovimientoId ORDER BY h.AfiliadoOrgCategoriaHistoricoId DESC) AS rn
+        FROM afi.AfiliadoOrgVigenteCategoriaHistorico h
+        INNER JOIN @ids i ON i.MovimientoId = h.MovimientoId
+        WHERE h.Estado = 'AUTORIZADO'
+      )
+      UPDATE hist
+      SET hist.Estado = 'EFECTIVA',
+          hist.FechaEfectivaAplicada = SYSUTCDATETIME(),
+          hist.UpdatedAt = SYSUTCDATETIME(),
+          hist.UpdatedBy = @actor
+      FROM afi.AfiliadoOrgVigenteCategoriaHistorico hist
+      INNER JOIN h ON h.AfiliadoOrgCategoriaHistoricoId = hist.AfiliadoOrgCategoriaHistoricoId AND h.rn = 1;
+
+      EXEC sys.sp_set_session_context @key = N'CategoriaPuestoHistAllowApply', @value = 0;
+      EXEC sys.sp_set_session_context @key = N'CategoriaPuestoVigenteSkipHistorico', @value = 0;
+    `);
+
+    await transaction.commit();
+    logger.info({ movimientoIds: ids }, 'Categorías autorizadas aplicadas tras la quincena');
+  } catch (error) {
+    try {
+      await transaction.rollback();
+    } catch {
+      logger.warn({ movimientoIds: ids }, 'Falló el rollback del consumo de categorías autorizadas');
+    }
+    throw error;
+  }
+}
+
 export interface ReactivarVigenteParams {
   interno: number;
   org0: string;

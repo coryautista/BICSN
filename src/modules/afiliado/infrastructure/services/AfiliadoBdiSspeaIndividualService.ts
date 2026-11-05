@@ -1,7 +1,7 @@
 import { getPool, sql } from '../../../../db/mssql.js';
 import { getMovimientosByAfiliadoId } from '../../../movimiento/movimiento.repo.js';
 import { migrarMovimientoAFirebird } from '../firebird/FirebirdMovimientoService.js';
-import { inactivarVigentesDeBajasAplicadas } from './AfiliadoOrgVigenteLifecycleService.js';
+import { consumirCategoriasAutorizadas, inactivarVigentesDeBajasAplicadas } from './AfiliadoOrgVigenteLifecycleService.js';
 import type { ResultadoMigracionFirebird } from '../firebird/FirebirdMovimientoService.js';
 import type { Movimiento } from '../../../movimiento/movimiento.repo.js';
 import pino from 'pino';
@@ -144,6 +144,12 @@ export async function aplicarBDIsspeaIndividual(params: AplicarBDIsspeaIndividua
 
     resultadosMovimientos.push(resultadoMigracion);
   }
+
+  // La quincena ya aplicó los CS: consumir la autorización de categoría.
+  const csAutorizados = resultadosMovimientos
+    .filter((r) => r.exito && Number(r.tipoMovimientoId) === 5)
+    .map((r) => r.movimientoId);
+  await consumirCategoriasAutorizadas(csAutorizados, params.usuarioId);
 
   const movimientosExitosos = resultadosMovimientos.filter((movimiento) => movimiento.exito).length;
   const movimientosFallidos = resultadosMovimientos.filter((movimiento) => !movimiento.exito).length;

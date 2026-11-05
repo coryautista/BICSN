@@ -1,5 +1,31 @@
 # Módulo de Asignación de Puesto a Afiliado
 
+> **Regla vigente de comparación:** para decidir si la asignación requiere CS
+> y si el sueldo propuesto es menor, comparar el sueldo bruto mensual resultante
+> de la categoría o el sueldo manual con `ORG_PERSONAL.SUELDO`, redondeados a
+> centavos. Se conserva la tolerancia existente de 0.01. Esta regla sustituye
+> las referencias históricas a «base contra base» para esta decisión. El valor
+> enviado a `DP_EDITA_ENTIDAD` en AL/CS conserva el cálculo de la regla 17:
+> bruto × porcentaje / 100.
+>
+> **Validación pendiente:** comprobar en un entorno controlado qué valor queda
+> en Firebird tras aplicar un CS en quincena y cómo se comporta la comparación
+> posterior; los datos legacy observados coinciden con bruto. El cambio de esta
+> comparación no modifica el procedimiento ni el flujo de aplicación.
+>
+> **Bitácora:** comparación y vista previa ajustadas; backend `npm run build`,
+> frontend `npm run typecheck`, ESLint del componente y `npm run build` correctos.
+> Sin prueba de movimiento real ni despliegue.
+>
+> **Aprobación sin Firebird (2026-11-05):** el estado del histórico pasa a
+> `PENDIENTE → AUTORIZADO` al autorizar en el módulo. `AprobarMovimientoAsignacionCommand`
+> ya **no** invoca `DP_EDITA_ENTIDAD` ni actualiza `afi.AfiliadoOrgVigente`.
+> La categoría y el sueldo se aplican cuando la quincena procesa el movimiento:
+> `consumirCategoriasAutorizadas` actualiza la vigente y marca `EFECTIVA` con
+> `FechaEfectivaAplicada`. Los movimientos legacy sin histórico no se alteran.
+> Migraciones nuevas: `20261104_43` (estado AUTORIZADO) y `20261104_44` (verify).
+> Orden obligatorio: 39 → 44 antes de desplegar el código.
+
 Estado: IMPLEMENTADO, VALIDADO Y PUBLICADO EN CALIDAD (2026-11-04)
 Fecha: 2026-11-04
 Ambiente de desarrollo: Calidad (`SII-ISSSSPEA` + `/db/db/dbQna1426.fdb`)

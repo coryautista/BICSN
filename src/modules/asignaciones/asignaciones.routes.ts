@@ -304,7 +304,7 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
   app.post('/asignaciones/movimientos/:movimientoId/aprobar', {
     preHandler: [requireAuth, requireRole('admin')],
     schema: {
-      description: 'Aprueba un movimiento CS pendiente (tipo 5, estatus A): aplica el snapshot a Firebird, actualiza afi.AfiliadoOrgVigente y marca el histórico EFECTIVA dentro de la transacción.',
+      description: 'Autoriza un movimiento CS pendiente (tipo 5, estatus A). No modifica Firebird ni la relación vigente: el cambio se aplica al procesar la quincena.',
       summary: 'Aprobar movimiento CS de asignación',
       tags: ['asignaciones'],
       security: [{ bearerAuth: [] }],
@@ -398,7 +398,7 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
   app.post('/asignaciones/movimientos/:movimientoId/rechazar', {
     preHandler: [requireAuth, requireRole('admin')],
     schema: {
-      description: 'Rechaza un movimiento CS pendiente (tipo 5, estatus A): lo marca como C, marca el histórico RECHAZADA y no toca la relación vigente.',
+      description: 'Rechaza un movimiento CS pendiente o autorizado (tipo 5, estatus A): lo marca como C, marca el histórico RECHAZADA y no toca la relación vigente ni Firebird.',
       summary: 'Rechazar movimiento CS de asignación',
       tags: ['asignaciones'],
       security: [{ bearerAuth: [] }],

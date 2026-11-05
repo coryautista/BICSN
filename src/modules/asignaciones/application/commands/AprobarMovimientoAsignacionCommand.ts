@@ -166,425 +166,22 @@ export class AprobarMovimientoAsignacionCommand {
       if (detalle.categoriaPuestoOrgIdNuevo === null) {
         throw new AsignacionConflictError('El detalle del movimiento no tiene categoría destino.');
       }
-      if (detalle.sueldoNuevo === null || !Number.isFinite(detalle.sueldoNuevo) || detalle.sueldoNuevo <= 0) {
-        throw new AsignacionConflictError('El detalle del movimiento no tiene un sueldo nuevo válido.');
-      }
-      if (
-        detalle.porcentajeNuevo === null ||
-        !Number.isFinite(detalle.porcentajeNuevo) ||
-        detalle.porcentajeNuevo <= 0 ||
-        detalle.porcentajeNuevo > 100
-      ) {
-        throw new AsignacionConflictError('El detalle del movimiento no tiene un porcentaje nuevo válido.');
-      }
-      if (detalle.internoSnapshot === null || detalle.internoSnapshot <= 0) {
-        throw new AsignacionConflictError('El detalle del movimiento no tiene interno snapshot.');
-      }
       if (!detalle.fechaEfectiva) {
         throw new AsignacionConflictError('El detalle del movimiento no tiene fecha efectiva.');
       }
 
-      // M5: revalidar la categoría destino antes de aplicar.
+      // La categoría destino se revalida al autorizar; la aplicación real a
+      // Firebird ocurre después, en el flujo de quincena.
       await this.validarCategoriaDestino(detalle);
-
-      const codigoMovimiento = await obtenerCodigoMovimiento(MOVIMIENTO_TIPO.CAMBIO_SUELDO);
-      if (codigoMovimiento !== 'CS') {
-        throw new AsignacionCommandError(
-          `El tipo de movimiento ${MOVIMIENTO_TIPO.CAMBIO_SUELDO} no corresponde a CS.`,
-          { codigoMovimiento },
-        );
-      }
-
-      // M9: el periodo se deriva del movimiento y debe coincidir con la bitácora.
-      if (!detalle.claveOrganica1) {
-        throw new AsignacionConflictError('El detalle del movimiento no tiene orgánica 1.');
-      }
-      const periodoVigente = await obtenerPeriodo(normalizarOrganica(detalle.claveOrganica0), normalizarOrganica(detalle.claveOrganica1));
-      if (!periodoVigente) {
-        throw new AsignacionConflictError(
-          'No se pudo obtener el periodo de BitacoraAfectacionOrg para aplicar el movimiento en Firebird.',
-        );
-      }
-      const periodoDerivado = derivarPeriodoDesdeQuincena(movimientoRow.movimiento.quincenaId);
-      if (!periodoDerivado) {
-        throw new AsignacionConflictError(
-          'El movimiento no tiene una quincena válida (formato esperado YYYY-QQ).',
-          { quincenaId: movimientoRow.movimiento.quincenaId },
-        );
-      }
-      if (periodoDerivado !== periodoVigente) {
-        throw new AsignacionConflictError(
-          'La quincena del movimiento no coincide con el periodo vigente de la bitácora.',
-          { periodoMovimiento: periodoDerivado, periodoVigente },
-        );
-      }
-
-      const fechaFirebird = formatearFecha(detalle.fechaEfectiva);
-      if (!fechaFirebird) {
-        throw new AsignacionValidationError('fechaEfectiva', 'La fecha efectiva del detalle no es válida');
-      }
-
-      const baseObjetivo = resolverSueldoFirebirdCategoriaPuesto(
-        codigoMovimiento,
-        detalle.sueldoNuevo,
-        detalle.porcentajeNuevo,
-      );
 
       const actor = input.userUid
         ?? (input.userId != null ? String(input.userId) : null)
         ?? 'ASIGNACION_ADMIN';
-      const motivo = `APROBACION_ASIGNACION: ${input.motivo?.trim() || 'Movimiento CS aprobado'}`.slice(0, 500);
-      const fechaEfectiva = new Date(`${detalle.fechaEfectiva}T00:00:00Z`);
 
       const pool = await getPool();
       const transaction = pool.transaction();
       await transaction.begin();
       try {
-        const estado = await transaction.request()
-          .input('movimientoId', sql.Int, input.movimientoId)
-          .query(`
-            SELECT tipoMovimientoId, estatus
-            FROM afi.Movimiento WITH (UPDLOCK, ROWLOCK)
-            WHERE id = @movimientoId
-          `);
-        const filaEstado = estado.recordset[0];
-        if (!filaEstado) {
-          throw new AsignacionNotFoundError(`movimiento=${input.movimientoId}`);
-        }
-        // M7: el tipo se revalida dentro de la transacción, no solo al cargar.
-        if (Number(filaEstado.tipoMovimientoId) !== MOVIMIENTO_TIPO.CAMBIO_SUELDO) {
-          throw new AsignacionConflictError('El movimiento no es de cambio de sueldo (tipo 5).');
-        }
-        if (String(filaEstado.estatus ?? '').trim() !== 'A') {
-          throw new AsignacionConflictError('El movimiento ya no está pendiente de aprobación.');
-        }
-
-        // M4: lectura con bloqueo dentro de la transacción.
-        const afiliadoOrg = await this.asignacionesRepo.findAfiliadoOrgBasicoForUpdate(
-          transaction,
-          detalle.afiliadoOrgId,
-        );
-        if (!afiliadoOrg) {
-          throw new AsignacionNotFoundError(`afiliadoOrg=${detalle.afiliadoOrgId}`);
-        }
-        if (!afiliadoOrg.activo) {
-          throw new AsignacionConflictError('La relación del afiliado ya no está activa.');
-        }
-        validarOrganicaDetalle(detalle, afiliadoOrg);
-
-        const org0 = afiliadoOrg.claveOrganica0;
-        const org1 = afiliadoOrg.claveOrganica1;
-        if (!org0 || !org1) {
-          throw new AsignacionConflictError('La relación del afiliado no tiene orgánica 0/1.');
-        }
-
-        // B1/O2: idempotencia por estado de Firebird. Si la base ya coincide con
-        // la objetivo, el movimiento ya fue aplicado: bajo los mismos bloqueos
-        // (movimiento y AfiliadoOrg con UPDLOCK) se reconcilia AfiliadoOrg con
-        // el snapshot objetivo en lugar de dejarlo atascado como pendiente.
-        const firebirdActual = await this.asignacionesFirebirdService.getOrgPersonalActual(
-          detalle.internoSnapshot,
-          normalizarOrganica(org0),
-          normalizarOrganica(org1),
-        );
-        if (firebirdActual && numerosIguen(firebirdActual.sueldo, baseObjetivo)) {
-          // m3: el BC devuelto (y usado en la reconciliación) pasa por el mismo
-          // resolver que la ruta normal; no se devuelve sin validar.
-          const bcIdempotente = resolverBaseConfianza(detalle.bcNuevo, afiliadoOrg.bc);
-
-          const enEstadoObjetivo =
-            numerosIguen(afiliadoOrg.interno, detalle.internoSnapshot) &&
-            categoriasIguen(afiliadoOrg.categoriaPuestoOrgId, detalle.categoriaPuestoOrgIdNuevo) &&
-            numerosIguen(afiliadoOrg.sueldo, detalle.sueldoNuevo) &&
-            numerosIguen(afiliadoOrg.porcentaje, detalle.porcentajeNuevo) &&
-            textosIguen(afiliadoOrg.bc, bcIdempotente);
-
-          const enEstadoAnterior =
-            numerosIguen(afiliadoOrg.interno, detalle.internoSnapshot) &&
-            categoriasIguen(afiliadoOrg.categoriaPuestoOrgId, detalle.categoriaPuestoOrgIdAnterior) &&
-            numerosIguen(afiliadoOrg.sueldo, detalle.sueldoAnterior) &&
-            numerosIguen(afiliadoOrg.porcentaje, detalle.porcentajeAnterior) &&
-            textosIguen(afiliadoOrg.bc, detalle.bcAnterior);
-
-          if (!enEstadoObjetivo && !enEstadoAnterior) {
-            throw new AsignacionConflictError(
-              'Firebird ya refleja la base objetivo, pero la relación SQL está en un estado distinto al snapshot del movimiento.',
-              {
-                afiliadoOrg: {
-                  interno: afiliadoOrg.interno,
-                  categoriaPuestoOrgId: afiliadoOrg.categoriaPuestoOrgId,
-                  sueldo: afiliadoOrg.sueldo,
-                  porcentaje: afiliadoOrg.porcentaje,
-                  bc: afiliadoOrg.bc,
-                },
-                detalle: {
-                  interno: detalle.internoSnapshot,
-                  categoriaAnterior: detalle.categoriaPuestoOrgIdAnterior,
-                  categoriaNueva: detalle.categoriaPuestoOrgIdNuevo,
-                  sueldoAnterior: detalle.sueldoAnterior,
-                  sueldoNuevo: detalle.sueldoNuevo,
-                  porcentajeAnterior: detalle.porcentajeAnterior,
-                  porcentajeNuevo: detalle.porcentajeNuevo,
-                  bcAnterior: detalle.bcAnterior,
-                  bcNuevo: detalle.bcNuevo,
-                },
-              },
-            );
-          }
-
-          if (enEstadoAnterior && !enEstadoObjetivo) {
-            // O2: reconciliar AfiliadoOrg con el snapshot objetivo usando el
-            // contexto de trigger, SIN volver a llamar a Firebird (la base ya
-            // coincide). Se exige @@ROWCOUNT = 1.
-            await this.actualizarVigenteDesdeDetalle(
-              transaction,
-              afiliadoOrg,
-              detalle,
-              bcIdempotente,
-              fechaEfectiva,
-              motivo,
-              actor,
-              input.movimientoId,
-            );
-            await transaction.commit();
-            logger.info(
-              { ...logContext, afiliadoOrgId: detalle.afiliadoOrgId, baseObjetivo },
-              'Movimiento CS ya aplicado en Firebird: AfiliadoOrg reconciliado con el snapshot objetivo',
-            );
-            return {
-              movimientoId: input.movimientoId,
-              afiliadoOrgId: detalle.afiliadoOrgId,
-              categoriaPuestoOrgId: detalle.categoriaPuestoOrgIdNuevo,
-              sueldo: detalle.sueldoNuevo,
-              porcentaje: detalle.porcentajeNuevo,
-              bc: bcIdempotente,
-              fechaEfectiva: detalle.fechaEfectiva,
-              idempotente: true,
-              reconciliado: true,
-              firebird: {
-                exito: true,
-                cveError: 0,
-                nomError: null,
-                codigoMovimiento,
-                periodo: periodoVigente,
-              },
-            };
-          }
-
-          // No-op real: SQL ya está en el estado objetivo del snapshot.
-          await transaction.commit();
-          logger.info(
-            { ...logContext, afiliadoOrgId: detalle.afiliadoOrgId, baseObjetivo },
-            'Movimiento CS ya aplicado en Firebird: no-op idempotente',
-          );
-          return {
-            movimientoId: input.movimientoId,
-            afiliadoOrgId: detalle.afiliadoOrgId,
-            categoriaPuestoOrgId: detalle.categoriaPuestoOrgIdNuevo,
-            sueldo: detalle.sueldoNuevo,
-            porcentaje: detalle.porcentajeNuevo,
-            bc: bcIdempotente,
-            fechaEfectiva: detalle.fechaEfectiva,
-            idempotente: true,
-            reconciliado: false,
-            firebird: {
-              exito: true,
-              cveError: 0,
-              nomError: null,
-              codigoMovimiento,
-              periodo: periodoVigente,
-            },
-          };
-        }
-
-        // M4: la relación SQL debe seguir en el estado anterior del detalle.
-        if (!numerosIguen(afiliadoOrg.interno, detalle.internoSnapshot)) {
-          throw new AsignacionConflictError(
-            'El interno de la relación cambió desde que se capturó el movimiento.',
-            { internoActual: afiliadoOrg.interno, internoMovimiento: detalle.internoSnapshot },
-          );
-        }
-        if (!categoriasIguen(afiliadoOrg.categoriaPuestoOrgId, detalle.categoriaPuestoOrgIdAnterior)) {
-          throw new AsignacionConflictError(
-            'La categoría de la relación cambió desde que se capturó el movimiento.',
-            {
-              categoriaActual: afiliadoOrg.categoriaPuestoOrgId,
-              categoriaAnterior: detalle.categoriaPuestoOrgIdAnterior,
-            },
-          );
-        }
-        if (!numerosIguen(afiliadoOrg.sueldo, detalle.sueldoAnterior)) {
-          throw new AsignacionConflictError(
-            'El sueldo de la relación cambió desde que se capturó el movimiento.',
-            { sueldoActual: afiliadoOrg.sueldo, sueldoAnterior: detalle.sueldoAnterior },
-          );
-        }
-        if (!numerosIguen(afiliadoOrg.porcentaje, detalle.porcentajeAnterior)) {
-          throw new AsignacionConflictError(
-            'El porcentaje de la relación cambió desde que se capturó el movimiento.',
-            { porcentajeActual: afiliadoOrg.porcentaje, porcentajeAnterior: detalle.porcentajeAnterior },
-          );
-        }
-        if (!textosIguen(afiliadoOrg.bc, detalle.bcAnterior)) {
-          throw new AsignacionConflictError(
-            'La base/confianza de la relación cambió desde que se capturó el movimiento.',
-            { bcActual: afiliadoOrg.bc, bcAnterior: detalle.bcAnterior },
-          );
-        }
-
-        const bcFinal = resolverBaseConfianza(detalle.bcNuevo, afiliadoOrg.bc);
-
-        await this.actualizarVigenteDesdeDetalle(
-          transaction,
-          afiliadoOrg,
-          detalle,
-          bcFinal,
-          fechaEfectiva,
-          motivo,
-          actor,
-          input.movimientoId,
-        );
-
-        const datosFirebird: DatosMovimientoFirebird = {
-          interno: detalle.internoSnapshot,
-          org0: normalizarOrganica(org0),
-          org1: normalizarOrganica(org1),
-          org2: detalle.claveOrganica2,
-          org3: detalle.claveOrganica3,
-          sueldo: baseObjetivo,
-          op: 0,
-          q: detalle.quinquenios ?? 0,
-          retroactivas: 0,
-          periodo: periodoVigente,
-          movimiento: codigoMovimiento,
-          fecha: fechaFirebird,
-          bc: bcFinal,
-          porc: detalle.porcentajeNuevo,
-        };
-
-        let resultadoFirebird: { cveError: number; nomError: string | null; retryAttempts?: number; executionTimeMs?: number };
-        try {
-          resultadoFirebird = await ejecutarDPEditaEntidad(datosFirebird);
-        } catch (error: unknown) {
-          if (error instanceof FirebirdOrganicaCredentialError) {
-            logger.error({ code: error.code, org0: datosFirebird.org0, org1: datosFirebird.org1 }, 'Error de credencial Firebird');
-            throw new AsignacionCredencialOrganicaError(datosFirebird.org0, datosFirebird.org1, error.code === 'FIREBIRD_CREDENCIAL_ORGANICA_NO_CONFIGURADA');
-          }
-          throw new AsignacionCommandError('No se pudo aplicar el movimiento en Firebird.', {
-            originalError: error instanceof Error ? error.message : String(error),
-          });
-        }
-
-        const esDuplicado = resultadoFirebird.cveError === 23
-          || (resultadoFirebird.nomError ?? '').toLowerCase().includes('ya está activo')
-          || (resultadoFirebird.nomError ?? '').toLowerCase().includes('ya esta activo');
-
-        if (resultadoFirebird.cveError > 0 && !esDuplicado) {
-          throw new AsignacionCommandError(
-            resultadoFirebird.nomError ?? 'Firebird rechazó la aplicación del movimiento.',
-            { cveError: resultadoFirebird.cveError },
-          );
-        }
-
-        // m4: si Firebird reporta duplicado/"ya está activo", el cambio ya
-        // estaba aplicado; se responde como idempotente y no como aplicación
-        // fresca.
-        const aplicadoPreviamente = resultadoFirebird.cveError > 0 && esDuplicado;
-
-        await transaction.commit();
-
-        logger.info({
-          ...logContext,
-          afiliadoOrgId: detalle.afiliadoOrgId,
-          cveError: resultadoFirebird.cveError,
-          codigoMovimiento,
-          periodo: periodoVigente,
-          aplicadoPreviamente,
-        }, 'Movimiento CS aprobado y aplicado');
-
-        return {
-          movimientoId: input.movimientoId,
-          afiliadoOrgId: detalle.afiliadoOrgId,
-          categoriaPuestoOrgId: detalle.categoriaPuestoOrgIdNuevo,
-          sueldo: detalle.sueldoNuevo,
-          porcentaje: detalle.porcentajeNuevo,
-          bc: bcFinal,
-          fechaEfectiva: detalle.fechaEfectiva,
-          idempotente: aplicadoPreviamente,
-          reconciliado: false,
-          firebird: {
-            exito: true,
-            cveError: resultadoFirebird.cveError,
-            nomError: resultadoFirebird.nomError,
-            codigoMovimiento,
-            periodo: periodoVigente,
-          },
-        };
-      } catch (error: unknown) {
-        try {
-          await transaction.rollback();
-        } catch {
-          logger.warn({ ...logContext }, 'Falló el rollback de la aprobación');
-        }
-        throw error;
-      }
-    } catch (error: unknown) {
-      if (error instanceof AsignacionNotFoundError ||
-          error instanceof AsignacionValidationError ||
-          error instanceof AsignacionConflictError || error instanceof AsignacionCredencialOrganicaError) {
-        throw error;
-      }
-      if (error instanceof AsignacionCommandError) {
-        logger.error({ ...logContext, error: error.message }, 'Error al aprobar movimiento CS');
-        throw error;
-      }
-      logger.error(
-        { ...logContext, error: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined },
-        'Error inesperado al aprobar movimiento CS',
-      );
-      throw new AsignacionCommandError('Error al aprobar el movimiento de asignación', {
-        originalError: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
-  async rechazar(input: AprobarMovimientoInput): Promise<{ movimientoId: number; estatus: 'C' }> {
-    this.validarMovimientoId(input.movimientoId);
-
-    try {
-      const movimientoRow = await this.cargarPendiente(input.movimientoId);
-      const detalle = movimientoRow.detalle;
-      if (!detalle) {
-        throw new AsignacionConflictError('El movimiento no tiene detalle laboral asociado.');
-      }
-      if (detalle.internoSnapshot === null || detalle.internoSnapshot <= 0) {
-        throw new AsignacionConflictError('El detalle del movimiento no tiene interno snapshot.');
-      }
-      if (!detalle.claveOrganica0 || !detalle.claveOrganica1) {
-        throw new AsignacionConflictError('El detalle del movimiento no tiene orgánica 0/1.');
-      }
-      if (
-        detalle.sueldoNuevo === null || !Number.isFinite(detalle.sueldoNuevo) || detalle.sueldoNuevo <= 0 ||
-        detalle.porcentajeNuevo === null || !Number.isFinite(detalle.porcentajeNuevo) ||
-        detalle.porcentajeNuevo <= 0 || detalle.porcentajeNuevo > 100
-      ) {
-        throw new AsignacionConflictError('El detalle del movimiento no tiene valores válidos para comparar.');
-      }
-
-      // B1: la base objetivo es un cálculo puro del detalle; la comparación
-      // contra Firebird ocurre DENTRO de la transacción (O1).
-      const baseObjetivo = resolverSueldoFirebirdCategoriaPuesto(
-        'CS',
-        detalle.sueldoNuevo,
-        detalle.porcentajeNuevo,
-      );
-
-      const pool = await getPool();
-      const transaction = pool.transaction();
-      await transaction.begin();
-      try {
-        // O1: bloquear el movimiento y validar tipo/estatus dentro de la
-        // transacción para serializar aprobar/rechazar (sin carrera).
         const estado = await transaction.request()
           .input('movimientoId', sql.Int, input.movimientoId)
           .query(`
@@ -603,17 +200,120 @@ export class AprobarMovimientoAsignacionCommand {
           throw new AsignacionConflictError('El movimiento ya no está pendiente de aprobación.');
         }
 
-        // O1: la consulta de ORG_PERSONAL ocurre dentro de la transacción, con
-        // el movimiento ya bloqueado; no se reutiliza ninguna lectura previa.
-        const firebirdActual = await this.asignacionesFirebirdService.getOrgPersonalActual(
-          detalle.internoSnapshot,
-          normalizarOrganica(detalle.claveOrganica0),
-          normalizarOrganica(detalle.claveOrganica1),
+        const historico = await this.asignacionesRepo.findHistoricoPendientePorMovimiento(
+          transaction,
+          input.movimientoId,
         );
-        if (firebirdActual && numerosIguen(firebirdActual.sueldo, baseObjetivo)) {
+        if (!historico) {
           throw new AsignacionConflictError(
-            'El movimiento ya fue aplicado en Firebird: no puede rechazarse.',
-            { movimientoId: input.movimientoId, baseObjetivo, baseFirebird: firebirdActual.sueldo },
+            'No existe un histórico de categoría asociado al movimiento.',
+          );
+        }
+
+        const resultadoBase: AprobarMovimientoResultado = {
+          movimientoId: input.movimientoId,
+          afiliadoOrgId: detalle.afiliadoOrgId,
+          categoriaPuestoOrgId: detalle.categoriaPuestoOrgIdNuevo,
+          sueldo: detalle.sueldoNuevo,
+          porcentaje: detalle.porcentajeNuevo,
+          bc: detalle.bcNuevo,
+          fechaEfectiva: detalle.fechaEfectiva,
+          autorizado: true,
+          pendienteAplicacionQuincena: true,
+          idempotente: historico.estado === 'AUTORIZADO',
+        };
+
+        if (historico.estado === 'AUTORIZADO') {
+          await transaction.commit();
+          logger.info({ ...logContext }, 'Movimiento CS ya estaba autorizado: no-op idempotente');
+          return resultadoBase;
+        }
+
+        if (historico.estado !== 'PENDIENTE') {
+          throw new AsignacionConflictError(
+            `El histórico no está pendiente de autorización (estado ${historico.estado}).`,
+            { estado: historico.estado },
+          );
+        }
+
+        await this.asignacionesRepo.setHistoricoAllowApply(transaction, true);
+        try {
+          const marcadas = await this.asignacionesRepo.marcarHistoricoAutorizada(
+            transaction,
+            input.movimientoId,
+          );
+          if (marcadas !== 1) {
+            throw new AsignacionConflictError('No se pudo autorizar el histórico del movimiento.');
+          }
+        } finally {
+          await this.asignacionesRepo.setHistoricoAllowApply(transaction, false);
+        }
+
+        await transaction.commit();
+        logger.info(
+          { ...logContext, actor },
+          'Movimiento CS autorizado; pendiente de aplicar en la quincena',
+        );
+        return resultadoBase;
+      } catch (error: unknown) {
+        try {
+          await transaction.rollback();
+        } catch {
+          logger.warn({ ...logContext }, 'Falló el rollback de la autorización');
+        }
+        throw error;
+      }
+    } catch (error: unknown) {
+      if (error instanceof AsignacionNotFoundError ||
+          error instanceof AsignacionValidationError ||
+          error instanceof AsignacionConflictError) {
+        throw error;
+      }
+      logger.error(
+        { ...logContext, error: error instanceof Error ? error.message : String(error) },
+        'Error inesperado al autorizar el movimiento CS',
+      );
+      throw new AsignacionCommandError('Error al autorizar el movimiento de asignación', {
+        originalError: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  async rechazar(input: AprobarMovimientoInput): Promise<{ movimientoId: number; estatus: 'C' }> {
+    this.validarMovimientoId(input.movimientoId);
+
+    try {
+      await this.cargarPendiente(input.movimientoId);
+
+      const pool = await getPool();
+      const transaction = pool.transaction();
+      await transaction.begin();
+      try {
+        const estado = await transaction.request()
+          .input('movimientoId', sql.Int, input.movimientoId)
+          .query(`
+            SELECT tipoMovimientoId, estatus
+            FROM afi.Movimiento WITH (UPDLOCK, HOLDLOCK, ROWLOCK)
+            WHERE id = @movimientoId
+          `);
+        const filaEstado = estado.recordset[0];
+        if (!filaEstado) {
+          throw new AsignacionNotFoundError(`movimiento=${input.movimientoId}`);
+        }
+        if (Number(filaEstado.tipoMovimientoId) !== MOVIMIENTO_TIPO.CAMBIO_SUELDO) {
+          throw new AsignacionConflictError('El movimiento no es de cambio de sueldo (tipo 5).');
+        }
+        if (String(filaEstado.estatus ?? '').trim() !== 'A') {
+          throw new AsignacionConflictError('El movimiento ya no está pendiente de aprobación.');
+        }
+
+        const historico = await this.asignacionesRepo.findHistoricoPendientePorMovimiento(
+          transaction,
+          input.movimientoId,
+        );
+        if (historico && historico.estado === 'EFECTIVA') {
+          throw new AsignacionConflictError(
+            'El movimiento ya fue aplicado en la quincena: no puede rechazarse.',
           );
         }
 
@@ -629,23 +329,23 @@ export class AprobarMovimientoAsignacionCommand {
             SELECT @@ROWCOUNT AS afectadas;
           `);
         const afectadas = Number(
-          resultado.recordset[0]?.afectadas ?? resultado.rowsAffected[0] ?? 0
+          resultado.recordset[0]?.afectadas ?? resultado.rowsAffected[0] ?? 0,
         );
         if (afectadas !== 1) {
           throw new AsignacionConflictError('El movimiento ya no está pendiente de aprobación.');
         }
 
-        // Marcar el histórico PENDIENTE como RECHAZADA (la vigente no cambia).
-        // M1: limpiar las banderas de sesión también al inicio del flujo.
         await this.asignacionesRepo.setVigenteSkipHistorico(transaction, false);
-        await this.asignacionesRepo.setHistoricoAllowApply(transaction, false);
         await this.asignacionesRepo.setHistoricoAllowApply(transaction, true);
         try {
-          const marcadas = await this.asignacionesRepo.marcarHistoricoRechazada(transaction, input.movimientoId);
+          const marcadas = await this.asignacionesRepo.marcarHistoricoRechazada(
+            transaction,
+            input.movimientoId,
+          );
           if (marcadas === 0) {
             logger.warn(
               { movimientoId: input.movimientoId },
-              'No se marcó ningún histórico PENDIENTE como RECHAZADA; el movimiento se rechazó igualmente',
+              'No se marcó histórico PENDIENTE/AUTORIZADO como RECHAZADA',
             );
           }
         } finally {
@@ -666,7 +366,7 @@ export class AprobarMovimientoAsignacionCommand {
     } catch (error: unknown) {
       if (error instanceof AsignacionNotFoundError ||
           error instanceof AsignacionValidationError ||
-          error instanceof AsignacionConflictError || error instanceof AsignacionCredencialOrganicaError) {
+          error instanceof AsignacionConflictError) {
         throw error;
       }
       throw new AsignacionCommandError('Error al rechazar el movimiento de asignación', {

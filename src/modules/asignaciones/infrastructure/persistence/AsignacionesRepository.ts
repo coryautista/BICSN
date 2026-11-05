@@ -239,7 +239,7 @@ export class AsignacionesRepository {
         INNER JOIN afi.MovimientoLaboralDetalle d ON d.MovimientoId = m.id
         INNER JOIN afi.AfiliadoOrgVigenteCategoriaHistorico h
           ON h.MovimientoId = m.id
-         AND h.Estado = 'PENDIENTE'
+         AND h.Estado IN ('PENDIENTE', 'AUTORIZADO')
         INNER JOIN afi.AfiliadoOrgVigente v
           ON d.InternoSnapshot IS NOT NULL
          AND v.Interno = d.InternoSnapshot
@@ -542,7 +542,7 @@ export class AsignacionesRepository {
         FROM afi.AfiliadoOrgVigenteCategoriaHistorico h
         INNER JOIN afi.CategoriaPuestoOrg cp ON cp.CategoriaPuestoOrgId = h.CategoriaPuestoOrgIdNuevo
         WHERE h.AfiliadoOrgVigenteId = @afiliadoOrgVigenteId
-          AND h.Estado = 'PENDIENTE'
+          AND h.Estado IN ('PENDIENTE', 'AUTORIZADO')
           AND h.CategoriaPuestoOrgIdNuevo IS NOT NULL
         ORDER BY h.AfiliadoOrgVigenteCategoriaHistoricoId DESC
       `);
@@ -772,7 +772,7 @@ export class AsignacionesRepository {
         SET Estado = 'EFECTIVA',
             FechaEfectivaAplicada = @fechaAplicada
         WHERE MovimientoId = @movimientoId
-          AND Estado = 'PENDIENTE';
+          AND Estado IN ('PENDIENTE', 'AUTORIZADO');
         SELECT @@ROWCOUNT AS afectadas;
       `);
 
@@ -789,11 +789,128 @@ export class AsignacionesRepository {
         UPDATE afi.AfiliadoOrgVigenteCategoriaHistorico
         SET Estado = 'RECHAZADA'
         WHERE MovimientoId = @movimientoId
+          AND Estado IN ('PENDIENTE', 'AUTORIZADO');
+        SELECT @@ROWCOUNT AS afectadas;
+      `);
+
+    return Number(result.recordset[0]?.afectadas ?? result.rowsAffected[0] ?? 0);
+  }
+
+  /**
+   * Autoriza un CS capturado desde asignaciones. No aplica Firebird ni toca la
+   * relación vigente: el movimiento queda listo para el flujo de quincena.
+   */
+  async marcarHistoricoAutorizada(
+    transaction: Transaction,
+    movimientoId: number
+  ): Promise<number> {
+    const result = await new sql.Request(transaction)
+      .input('movimientoId', sql.Int, movimientoId)
+      .query(`
+        UPDATE afi.AfiliadoOrgVigenteCategoriaHistorico
+        SET Estado = 'AUTORIZADO',
+            UpdatedAt = SYSUTCDATETIME()
+        WHERE MovimientoId = @movimientoId
           AND Estado = 'PENDIENTE';
         SELECT @@ROWCOUNT AS afectadas;
       `);
 
     return Number(result.recordset[0]?.afectadas ?? result.rowsAffected[0] ?? 0);
+  }
+
+  async findHistoricoPendientePorMovimiento(
+    transaction: Transaction,
+    movimientoId: number
+  ): Promise<{
+    afiliadoOrgCategoriaHistoricoId: number;
+    afiliadoOrgVigenteId: number;
+    estado: string;
+  } | null> {
+    const result = await new sql.Request(transaction)
+      .input('movimientoId', sql.Int, movimientoId)
+      .query(`
+        SELECT TOP 1
+          AfiliadoOrgCategoriaHistoricoId,
+          AfiliadoOrgVigenteId,
+          Estado
+        FROM afi.AfiliadoOrgVigenteCategoriaHistorico WITH (UPDLOCK, HOLDLOCK)
+        WHERE MovimientoId = @movimientoId
+        ORDER BY AfiliadoOrgCategoriaHistoricoId DESC;
+      `);
+
+    const row = result.recordset[0];
+    if (!row) return null;
+    return {
+      afiliadoOrgCategoriaHistoricoId: Number(row.AfiliadoOrgCategoriaHistoricoId),
+      afiliadoOrgVigenteId: Number(row.AfiliadoOrgVigenteId),
+      estado: String(row.Estado ?? '').trim(),
+    };
+  }
+
+  /**
+   * Consume la autorización cuando la quincena aplica el CS: actualiza la
+   * relación vigente con el snapshot del histórico y lo marca EFECTIVA.
+   * Sin histórico asociado es un no-op (movimientos legacy).
+   */
+  async consumirCategoriaAutorizada(
+    transaction: Transaction,
+    movimientoId: number,
+    actor: string
+  ): Promise<{ aplicado: boolean; motivo?: string }> {
+    const historico = await this.findHistoricoPendientePorMovimiento(transaction, movimientoId);
+    if (!historico) return { aplicado: false, motivo: 'SIN_HISTORICO' };
+    if (historico.estado !== 'AUTORIZADO') {
+      return { aplicado: false, motivo: `ESTADO_${historico.estado || 'DESCONOCIDO'}` };
+    }
+
+    const datos = await new sql.Request(transaction)
+      .input('id', sql.BigInt, historico.afiliadoOrgCategoriaHistoricoId)
+      .query(`
+        SELECT
+          CategoriaPuestoOrgIdNuevo,
+          SueldoBrutoMensualNuevo,
+          PorcentajeNuevo,
+          BcNuevo
+        FROM afi.AfiliadoOrgVigenteCategoriaHistorico
+        WHERE AfiliadoOrgCategoriaHistoricoId = @id;
+      `);
+
+    const fila = datos.recordset[0];
+    if (!fila) return { aplicado: false, motivo: 'HISTORICO_INCONSISTENTE' };
+
+    await this.setVigenteSkipHistorico(transaction, true);
+    await this.setHistoricoAllowApply(transaction, true);
+    try {
+      await new sql.Request(transaction)
+        .input('id', sql.BigInt, historico.afiliadoOrgVigenteId)
+        .input('categoriaPuestoOrgId', sql.BigInt, fila.CategoriaPuestoOrgIdNuevo)
+        .input('sueldo', sql.Decimal(18, 2), fila.SueldoBrutoMensualNuevo)
+        .input('porcentaje', sql.Decimal(9, 4), fila.PorcentajeNuevo)
+        .input('bc', sql.VarChar(30), fila.BcNuevo)
+        .input('actor', sql.NVarChar(100), actor)
+        .query(`
+          UPDATE afi.AfiliadoOrgVigente
+          SET CategoriaPuestoOrgId = @categoriaPuestoOrgId,
+              SueldoBrutoMensual = @sueldo,
+              Porcentaje = @porcentaje,
+              Bc = @bc,
+              UpdatedAt = SYSUTCDATETIME(),
+              UpdatedBy = @actor
+          WHERE AfiliadoOrgVigenteId = @id
+            AND Estado = 'ACTIVA';
+          SELECT @@ROWCOUNT AS afectadas;
+        `);
+
+      const marcadas = await this.marcarHistoricoEfectiva(transaction, movimientoId);
+      if (marcadas === 0) {
+        throw new Error('No se marcó el histórico AUTORIZADO como EFECTIVA.');
+      }
+    } finally {
+      await this.setHistoricoAllowApply(transaction, false);
+      await this.setVigenteSkipHistorico(transaction, false);
+    }
+
+    return { aplicado: true };
   }
 
   /**

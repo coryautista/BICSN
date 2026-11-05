@@ -24,7 +24,6 @@ import {
   parsePeriodoMovimiento,
   validarFechaMovimientoPeriodo
 } from '../../../afiliado/domain/services/MovimientoFechaPolicy.js';
-import { resolverSueldoFirebirdCategoriaPuesto } from '../../../afiliado/domain/services/SueldoCategoriaPuestoPolicy.js';
 import { randomUUID } from 'node:crypto';
 import { AsignacionCredencialOrganicaError } from '../../domain/errors.js';
 import { normalizarOrganica } from '../../domain/organica.js';
@@ -258,8 +257,8 @@ export class AsignarCategoriaCommand {
       let nuevoBc = categoriaNueva.baseConfianza ?? relacion.bc;
 
       // 5. Estado actual en Firebird y decisión de cambio.
-      // Regla 17: para AL/CS Firebird recibe la base de cotización
-      // round2(bruto * porcentaje / 100); la comparación es BASE contra BASE.
+      // La decisión de asignación compara el bruto resultante con Firebird.
+      // La conversión para aplicar AL/CS permanece en la política de movimientos.
       if (
         nuevoPorcentaje === null ||
         !Number.isFinite(nuevoPorcentaje) ||
@@ -272,12 +271,6 @@ export class AsignarCategoriaCommand {
         );
       }
 
-      const baseObjetivo = resolverSueldoFirebirdCategoriaPuesto(
-        'CS',
-        nuevoSueldo,
-        nuevoPorcentaje,
-      );
-
       const orgPersonal = await this.asignacionesFirebirdService.getOrgPersonalActual(input.interno, org0, org1);
       if (!orgPersonal) {
         throw new AsignacionConflictError(
@@ -287,7 +280,7 @@ export class AsignarCategoriaCommand {
       }
 
       const candidatos: DiferenciaCampo[] = [
-        { campo: 'sueldo', sql: baseObjetivo, firebird: orgPersonal.sueldo },
+        { campo: 'sueldo', sql: nuevoSueldo, firebird: orgPersonal.sueldo },
         { campo: 'porcentaje', sql: nuevoPorcentaje, firebird: orgPersonal.porcentaje },
         { campo: 'bc', sql: nuevoBc, firebird: orgPersonal.bc },
       ];
@@ -299,20 +292,19 @@ export class AsignarCategoriaCommand {
             : !importesIguen(d.sql as number | null, d.firebird as number | null)
       );
 
-      // El movimiento CS se genera solo por diferencia de base contra base.
-      const requiereMovimiento = !importesIguen(baseObjetivo, orgPersonal.sueldo);
+      const requiereMovimiento = !importesIguen(nuevoSueldo, orgPersonal.sueldo);
 
-      // Una base nueva menor a la vigente queda bloqueada salvo un alta por
+      // Un sueldo nuevo menor al vigente queda bloqueado salvo un alta por
       // cambio de entidad explícita.
       if (
         input.esAltaCambioEntidad !== true &&
         orgPersonal.sueldo !== null &&
-        centavos(baseObjetivo) < centavos(orgPersonal.sueldo)
+        centavos(nuevoSueldo) < centavos(orgPersonal.sueldo)
       ) {
         throw new AsignacionSueldoMenorBloqueadoError(
-          'La base de cotización propuesta es menor que la vigente. El cambio requiere alta por cambio de entidad.',
+          'El sueldo bruto propuesto es menor que el sueldo vigente en Firebird. El cambio requiere alta por cambio de entidad.',
           orgPersonal.sueldo,
-          baseObjetivo,
+          nuevoSueldo,
         );
       }
 
@@ -341,8 +333,8 @@ export class AsignarCategoriaCommand {
       // el detalle violaría los checks de "cambio real"; se pide regularizar.
       if (requiereMovimiento && sinCambios) {
         throw new AsignacionDriftFirebirdError(
-          'La base de Firebird difiere pero no hay cambios que registrar; requiere regularización o alta por cambio de entidad.',
-          { categoriaPuestoOrgId: categoriaNueva.categoriaPuestoOrgId, baseObjetivo, baseFirebird: orgPersonal.sueldo },
+          'El sueldo de Firebird difiere pero no hay cambios que registrar; requiere regularización o alta por cambio de entidad.',
+          { categoriaPuestoOrgId: categoriaNueva.categoriaPuestoOrgId, sueldoPropuesto: nuevoSueldo, sueldoFirebird: orgPersonal.sueldo },
         );
       }
 

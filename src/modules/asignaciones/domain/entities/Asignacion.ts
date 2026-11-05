@@ -222,17 +222,10 @@ export interface AprobarMovimientoResultado {
   porcentaje: number | null;
   bc: string | null;
   fechaEfectiva: string;
-  /** true cuando Firebird ya reflejaba la base objetivo y no se reaplicó nada. */
+  /** El CS quedó autorizado para el flujo de quincena. Firebird no se tocó. */
+  autorizado: boolean;
+  /** La categoría y el sueldo se aplicarán al procesar la quincena. */
+  pendienteAplicacionQuincena: boolean;
+  /** true cuando el histórico ya estaba AUTORIZADO. */
   idempotente: boolean;
-  /**
-   * O2: true cuando, en la ruta idempotente, AfiliadoOrg estaba aún en el estado
-   * anterior y se reconcilió con el snapshot objetivo (sin relanzar Firebird).
-   */
-  reconciliado: boolean;
-  firebird: {
-    exito: boolean;
-    cveError: number;
-    nomError: string | null;
-    codigoMovimiento: string | null;
-    periodo: string;
-  };}
+}
