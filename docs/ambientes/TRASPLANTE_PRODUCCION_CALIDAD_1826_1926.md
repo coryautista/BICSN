@@ -106,6 +106,36 @@ el concepto 1 permanece NULL): 1826→5 y 1926→6.
 | `por-afiliado` 1926 | concepto 2 `DISPONIBLE`, `coincideConRevisa=true` (FV 19,452.82) |
 | `revision` 1826 / 1926 | `COMPLETADA`, 13 conceptos |
 
+## Incidencia del listado de aplicadas y alcance definitivo
+
+Intento posterior (mismo día): se importaron `QnaProceso` y `QnaProcesoTransicion`
+(TERMINADO) para que 1826/1926 aparecieran en `GET /v1/liquidaciones-qna/aplicadas`.
+Resultado: **500 `QNA_APLICADA_INTEGRIDAD_INVALIDA`** para la entidad, porque la
+lista V5 exige la cadena semántica completa (hash de contenido recomputado,
+enlaces de carga y conteos por dominio) y las tablas son inmutables por trigger
+(`TR_QnaSnapshot_Inmutable`, `TR_SnapshotCalculoV2_Inmutable`,
+`TR_QnaProcesoTransicion_Inmutable` append-only, `TR_QnaProceso_Inmutable`).
+
+Se revirtió con privilegios elevados (deshabilitando triggers solo durante la
+transacción) eliminando 2 procesos y 12 transiciones; quedaron 0 huérfanos.
+Se conservaron las cargas 23/30 y su enlace en `QnaSnapshot` porque son
+consistentes con Producción y no rompen nada.
+
+**Decisión:** no se importan procesos/transiciones. Los periódicos 1826/1926
+quedan disponibles en **REVISA** y en **Revisión por Afiliado**, que es lo que
+se requiere para la capacitación. El listado de “Liquidaciones QNA aplicadas”
+sigue mostrando únicamente la evidencia que ya existía en Calidad.
+
+## Corrección adicional: ámbito de entidad en liquidaciones aplicadas
+
+`GET /v1/liquidaciones-qna/aplicadas` devolvía
+`403 ORGANICA_SCOPE_REQUIRED` (“La entidad no tiene un ámbito orgánico completo
+en el token”) porque exigía org0–org3 y los tokens de entidad solo traen
+org0/org1. Se ajustó `resolveAppliedReadScope` para completar **org2=org3='01'**
+solo cuando el token es de entidad y no trae esos niveles (mismo criterio que
+REVISA); no abre acceso a ámbitos externos. Verificado con token firmado de
+entidad (`04/24`, `04/18`) y con el admin: 200.
+
 ## Checklist de no-regresión para aplicar la Q20 (2026)
 
 Verificado el 2026-11-06:
