@@ -248,6 +248,17 @@ export class RevisionPorAfiliadoRepository {
       });
     }
 
+    const sinEstado = [...acumulado.values()]
+      .filter((dato) => !dato.estado)
+      .map((dato) => dato.interno);
+    if (sinEstado.length > 0) {
+      const estados = await this.estadosDesdeOrgPersonal(sinEstado, scope);
+      for (const [interno, estado] of estados) {
+        const actual = acumulado.get(interno);
+        if (actual && !actual.estado) actual.estado = estado;
+      }
+    }
+
     const faltanNombre = [...acumulado.values()]
       .filter((dato) => !dato.nombre)
       .map((dato) => dato.interno);
@@ -517,6 +528,33 @@ export class RevisionPorAfiliadoRepository {
       });
     }
     return detalle;
+  }
+
+  private async estadosDesdeOrgPersonal(
+    internos: number[],
+    scope: { org0: string; org1: string }
+  ): Promise<Map<number, string>> {
+    const resultado = new Map<number, string>();
+    const LOTE = 400;
+    for (let inicio = 0; inicio < internos.length; inicio += LOTE) {
+      const lote = internos.slice(inicio, inicio + LOTE);
+      const placeholders = lote.map(() => '?').join(', ');
+      const rows = await executeSafeQuery(
+        `SELECT INTERNO, ACTIVO, FECHA_MOV_ALT FROM ORG_PERSONAL
+         WHERE INTERNO IN (${placeholders}) AND CLAVE_ORGANICA_0 = ? AND CLAVE_ORGANICA_1 = ?
+         ORDER BY INTERNO, FECHA_MOV_ALT DESC`,
+        [...lote, scope.org0, scope.org1],
+        FIREBIRD_TIMEOUTS.BATCH_OPERATION,
+        scope,
+      );
+      for (const row of rows as Array<Record<string, unknown>>) {
+        const interno = Number(campo(row, 'INTERNO'));
+        if (!Number.isFinite(interno) || resultado.has(interno)) continue;
+        const activo = texto(row, 'ACTIVO');
+        if (activo) resultado.set(interno, activo);
+      }
+    }
+    return resultado;
   }
 
   private async saldoFondo(

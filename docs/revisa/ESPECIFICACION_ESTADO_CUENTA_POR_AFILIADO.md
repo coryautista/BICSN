@@ -75,3 +75,23 @@ Evidencia (Producción, solo lectura):
 **Pendiente:**
 - Desplegar backend + Front Administrador a **Producción** (con autorización explícita); hoy el reporte de Producción aún muestra el total duplicado para altas.
 - Validar en Producción los internos 85013 (oculto con filtro) y 50203 (saldo 2,183.51 / 8,733.98 contra DELPHI).
+
+## 7. Ajuste: respaldo de estado y exclusión garantizada en Excel (2026-11-10)
+
+**Reglas nuevas:**
+- Si el afiliado no tiene fila de saldo (concepto 12), el `estado` se toma del
+  `ACTIVO` más reciente de `ORG_PERSONAL` para la orgánica del reporte.
+- La exportación a Excel **siempre** incluye únicamente afiliados con `estado='A'`,
+  sin importar el estado del filtro en pantalla. Los totales del Excel
+  (Total REVISA, Suma atribuible, Diferencia) se calculan con ese mismo conjunto.
+
+**Motivo:** los internos 85013 (concepto 4, baja) y 84223 (concepto 2, baja desde
+2025-03-13) no tienen fila de saldo; `AP_G_SALDO_FONDO` excluye a las bajas.
+
+**Evidencia previa (Producción, solo lectura):**
+- `AP_G_SALDO_FONDO('04','24','2020')` no devuelve 85013 ni 84223.
+- `ORG_PERSONAL`: 85013 `ACTIVO='B'` (2025-06-26); 84223 `ACTIVO='B'` (2025-03-13).
+
+**Observación para nómina/DELPHI:** 84223 está de baja desde marzo 2025 pero el TXT
+de la Q20 aún la incluyó en la aplicación quincenal (concepto 2). No afecta el saldo,
+pero conviene revisarlo del lado de nómina.
