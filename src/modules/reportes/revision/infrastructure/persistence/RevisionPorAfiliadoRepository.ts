@@ -26,6 +26,7 @@ interface FilaDetalle {
   interno: number;
   nombre: string | null;
   rfc: string | null;
+  estado?: string | null;
   componentes: Partial<ComponentesRaw>;
 }
 
@@ -38,6 +39,7 @@ interface AcumuladoAfiliado {
   interno: number;
   nombre: string | null;
   rfc: string | null;
+  estado: string | null;
   conceptos: Map<number, ComponentesRaw>;
 }
 
@@ -217,10 +219,12 @@ export class RevisionPorAfiliadoRepository {
           interno: fila.interno,
           nombre: null,
           rfc: null,
+          estado: null,
           conceptos: new Map<number, ComponentesRaw>()
         };
         afiliado.nombre = afiliado.nombre ?? fila.nombre;
         afiliado.rfc = afiliado.rfc ?? fila.rfc;
+        afiliado.estado = afiliado.estado ?? fila.estado ?? null;
         const actual = afiliado.conceptos.get(numeroConcepto) ?? vacio();
         sumarComponentes(actual, fila.componentes);
         afiliado.conceptos.set(numeroConcepto, actual);
@@ -263,6 +267,7 @@ export class RevisionPorAfiliadoRepository {
         interno: dato.interno,
         nombre: dato.nombre,
         rfc: dato.rfc,
+        estado: dato.estado,
         conceptos: Object.fromEntries(
           [...dato.conceptos.entries()].map(([numeroConcepto, componentes]) => [
             numeroConcepto,
@@ -522,7 +527,7 @@ export class RevisionPorAfiliadoRepository {
   ): Promise<DetalleConcepto> {
     const detalle = nuevoDetalle();
     const rows = await executeSafeQuery(
-      `SELECT INTERNO, RFC, NOMBRE,
+      `SELECT INTERNO, RFC, NOMBRE, STATUS,
          SSARE, SFRA, SFRE, SFHE, SFVE, SFAA, SFAE, SFAT, SFAI
        FROM AP_G_SALDO_FONDO(?, ?, ?)`,
       [org0, org1, periodo],
@@ -534,6 +539,7 @@ export class RevisionPorAfiliadoRepository {
         interno: Number(campo(row, 'INTERNO')),
         nombre: texto(row, 'NOMBRE'),
         rfc: texto(row, 'RFC'),
+        estado: texto(row, 'STATUS'),
         componentes: {
           cair: numero(row, 'SSARE'), fra: numero(row, 'SFRA'), fre: numero(row, 'SFRE'),
           fh: numero(row, 'SFHE'), fv: numero(row, 'SFVE'), faa: numero(row, 'SFAA'),

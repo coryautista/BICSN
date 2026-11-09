@@ -31,6 +31,8 @@ export interface AfiliadoRevision {
   interno: number;
   nombre: string | null;
   rfc: string | null;
+  /** Estatus del saldo actual: A (activo), L (licencia), B (baja) o null. */
+  estado: string | null;
   /** Importes por número de concepto; sólo incluye conceptos atribuibles. */
   conceptos: Record<number, ImportesAfiliado>;
 }
