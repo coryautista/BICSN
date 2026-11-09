@@ -136,6 +136,48 @@ solo cuando el token es de entidad y no trae esos niveles (mismo criterio que
 REVISA); no abre acceso a ámbitos externos. Verificado con token firmado de
 entidad (`04/24`, `04/18`) y con el admin: 200.
 
+## Cierre del listado de aplicadas (2026-11-08)
+
+Se retomó la importación de `QnaProceso` + `QnaProcesoTransicion` (TERMINADO)
+para 1826/1926 y se diagnosticó el 500 residual con
+`scripts/diagnostico-qna-aplicada-1826-1926.ts`:
+
+- `validateQnaCandidate` estructuralmente pasaba, pero el **hash de contenido**
+  recalculado no coincidía con el almacenado.
+- **Causa raíz:** `canonicalQnaContent` incluye `snapshotCalculoV2Id`. Los snapshots
+  venían de Producción con ids 7/8; al regenerarlos en Calidad (5/6) el hash
+  guardado ya no podía reproducirse.
+- **Corrección:** se recalculó `HashContenido` con los ids de Calidad (respaldo
+  `dbo.BAK_HashContenido_20261110`, trigger inmutable deshabilitado solo dentro
+  de la transacción):
+  - snapshot 5 → `5D798A6B88ECEB1D3C9516B78EFAB58AFC90CB722985EF32F645C5DB27E70B67`
+  - snapshot 6 → `8DC3B66233357063DEFB355E1D0B63690BC7D1C8AC31917EC99AE21978357820`
+- Con eso `validateQnaCandidate` y `validateAppliedQnaCandidate` pasan, y se
+  reimportaron 2 procesos y 12 transiciones (28 candidatas, 16 omitidas por
+  referenciar snapshots candidatos no importados).
+
+### Verificación (API Calidad, token de entidad 04/24)
+
+| Prueba | Resultado |
+|---|---|
+| `GET /liquidaciones-qna/aplicadas` | 200 · **5 periodos**: 1926, 1826, 1726, 1626, 1526 |
+| `GET /aplicada/resumen?anio=2026&quincena=18` | 200 · total general 725,525.98 |
+| `GET /aplicada/resumen?anio=2026&quincena=19` | 200 · total general 706,234.79 |
+| `GET /aplicada/detalles/VIVIENDA` 18 / 19 | 200 · 166 / 171 registros |
+| `GET /aplicada/detalles/PMP` 18 / 19 | 200 · 20 / 19 registros |
+
+## Cambio de etiqueta del combo (Front Entidad)
+
+En `LiquidacionQnaAplicadaWidget.tsx` la opción del periodo pasó de
+`QNA 18 / 2026 · SNAPSHOT OFICIAL` a **`18 / 2026`** (commit `29d758c`).
+
+Despliegue en Calidad (servidor `10.20.1.90`, contenedor `fisn-next`):
+artefacto `ISS-F-Entidad-calidad-20261108-222615.rar`,
+SHA-256 `12036ddbb1f006c28e31d59225e51fec6ba9257f2ed5ddb8e8057fc9a2f64c40`.
+Contenedor arriba en `0.0.0.0:3000`; `/login` responde 200 (local y desde la red
+de aplicación). Se corrigió además el cálculo de hash del `.bat` (Get-FileHash no
+disponible) — el archivo es ignorado por git.
+
 ## Checklist de no-regresión para aplicar la Q20 (2026)
 
 Verificado el 2026-11-06:
