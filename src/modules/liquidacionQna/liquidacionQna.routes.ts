@@ -14,7 +14,7 @@ import type { GetAppliedQnaSummaryQuery } from './application/queries/GetApplied
 import type { GetAppliedQnaDetailsQuery } from './application/queries/GetAppliedQnaDetailsQuery.js';
 import type { ResolveUncertainQnaApplicationCommand } from './application/commands/ResolveUncertainQnaApplicationCommand.js';
 import { handleLiquidacionQnaError } from './infrastructure/errorHandler.js';
-import { resolveOrganicaScope } from '../auth/domain/policies/OrganicaScopePolicy.js';
+import { resolveOrganicaScope, OrganicaScopePolicyError } from '../auth/domain/policies/OrganicaScopePolicy.js';
 import {
   CreateQnaCandidateSchema, QnaAppliedDetailSchema, QnaAppliedDomainParamsSchema, QnaAppliedListSchema,
   QnaAppliedSelectionSchema, QnaDecisionSchema, QnaIdParamsSchema, QnaListSchema, QnaManualResolutionSchema, QnaPromoteSchema,
@@ -316,7 +316,23 @@ function resolveAppliedReadScope(
   isAdmin: boolean
 ) {
   if (isAdmin && requested.entidadId === undefined) return {};
-  return resolveOrganicaScope(user, requested);
+  try {
+    return resolveOrganicaScope(user, requested);
+  } catch (error) {
+    // Las entidades de dos niveles (org0/org1) no llevan org2/org3 en el token.
+    // La evidencia QNA se guarda en el nivel de entidad con org2=org3='01',
+    // igual que resuelve REVISA. Completar ese nivel evita el 403 sin abrir
+    // acceso a ámbitos externos (solo aplica cuando el token ya es de entidad).
+    const esEntidad = (user.entidades ?? []).some(Boolean);
+    const tokenSinNiveles = !user.idOrganica2 || !user.idOrganica3;
+    if (!isAdmin && esEntidad && tokenSinNiveles
+      && error instanceof OrganicaScopePolicyError
+      && error.code === 'ORGANICA_SCOPE_REQUIRED') {
+      const base = resolveOrganicaScope(user, {}, 2);
+      return { ...base, organica2: '01', organica3: '01' };
+    }
+    throw error;
+  }
 }
 
 function auditAppliedAdminRead(request:any,endpoint:'LIST'|'SUMMARY'|'DETAIL',rawFilters:any,outcome:'SUCCESS'|'NOT_FOUND'|'FAILURE',count?:number):void{
