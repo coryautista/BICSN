@@ -53,3 +53,25 @@ Evidencia (Producción, solo lectura):
 - Diagnóstico en Producción (solo lectura) con internos 85013 y 50203.
 - Implementación: backend agrega `estado`; front usa concepto 12 como total y agrega filtro “Solo activos”.
 - Validación pendiente de despliegue a Calidad y aprobación para Producción.
+## 6. Implementación y evidencia (2026-11-10)
+
+**Backend** — commit `0cfcd53`:
+- `AfiliadoRevision.estado` (`A`/`L`/`B`/null).
+- `RevisionPorAfiliadoRepository`: `AP_G_SALDO_FONDO` ahora lee `STATUS` y lo propaga a cada afiliado.
+
+**Front Administrador** — commit `1cb78ff`:
+- `totalAfiliadoSaldo`: el total por afiliado usa el **saldo actual (concepto 12)** cuando existe; si no, conserva el cálculo de movimientos.
+- Filtro **“Solo activos”**, activado por defecto (estado !== 'A' se oculta).
+- La exportación a Excel y la conciliación usan las mismas filas filtradas.
+
+**Despliegue a Calidad (autorizado):**
+- Backend: artefacto `BICSN-calidad-20261109T055815Z.tar.gz`, `CALIDAD_DEPLOY_OK`; Producción intacta.
+- Front Administrador: `iss-f-administrador-dev` recreado en `:3001`.
+
+**Validación en Calidad (API real, período 1726):**
+- `por-afiliado` → 200, 171 afiliados.
+- `estado='A'` en 171/171; 171 con concepto 12 (saldo) disponible.
+
+**Pendiente:**
+- Desplegar backend + Front Administrador a **Producción** (con autorización explícita); hoy el reporte de Producción aún muestra el total duplicado para altas.
+- Validar en Producción los internos 85013 (oculto con filtro) y 50203 (saldo 2,183.51 / 8,733.98 contra DELPHI).
