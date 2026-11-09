@@ -57,6 +57,8 @@
     "test:organica-description:decoder": "tsx scripts/test-organica-description-decoder.ts",
     "preview:revisa:por-afiliado:calidad": "npm run verify:database:environments && tsx scripts/verify-revision-por-afiliado-calidad.ts",
     "verify:revisa:detalle-afiliado:produccion:readonly": "tsx scripts/revisa-detalle-afiliado-produccion-readonly.ts",
+    "trasplante:calidad:q18q19": "tsx scripts/trasplante-prod-calidad-q18-q19.ts",
+    "trasplante:calidad:q18q19:execute": "tsx scripts/trasplante-prod-calidad-q18-q19.ts --execute --confirm-quality=SII-ISSSSPEA",
     "preview:movimiento-laboral:calidad": "npm run verify:database:environments && tsx scripts/migrate-movimiento-laboral-calidad.ts",
     "apply:movimiento-laboral:calidad": "tsx scripts/migrate-movimiento-laboral-calidad.ts --execute --confirm-quality=SII-ISSSSPEA",
     "package:deploy:calidad": "tsx scripts/package-quality-deploy.ts",
