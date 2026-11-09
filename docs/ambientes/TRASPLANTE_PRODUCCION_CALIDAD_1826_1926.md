@@ -77,13 +77,52 @@ entidad puede aplicar la Q20 por el flujo normal.
    REVISA por `IdRevision`, líneas por id).
 2. Alternativa total: reejecutar `script-08-11-26-calidad.sql` sobre una base limpia.
 
-## Pendiente (Fase 1b)
+## Fase 1b ejecutada (2026-11-06): snapshots 1826 y 1926
 
-- Importar snapshots oficiales de Q18 (prod id 6) y Q19 (prod id 7) con su grafo
-  (`SnapshotCalculoV2`/`Detalle`, `QnaSnapshotDetalle` 166+171, `Total`, `Fuente`,
-  `FuenteDetalle`, `QnaProceso`, `SeleccionEvento`, `OficialActual`, transiciones,
-  `QnaLegacy*`, históricos individuales y retenciones V3) para que
-  “Revisión por Afiliado” de 1826/1926 muestre el detalle del concepto 2.
-- Al importarlos, actualizar `Revision.LiquidacionSnapshotId` y
-  `LineaCapturaPeriodo.LiquidacionSnapshotId` con el mapeo correspondiente.
-- Q20 se generará en Calidad por el flujo normal cuando la entidad la aplique.
+Se importaron desde el mismo script los snapshots oficiales de Producción 6 (1826,
+166 empleados) y 7 (1926, 171 empleados), generando **IDs nuevos en Calidad**:
+
+- `aportaciones.SnapshotCalculoV2`: 2 filas (prod 7→5, 8→6).
+- `aportaciones.SnapshotCalculoV2Detalle`: 337 filas remapeadas.
+- `liquidacion.QnaSnapshot`: **ids 5 (1826) y 6 (1926)**, `VersionEsquema=5`, `Estado=COMPLETO`;
+  `NominaCargaId = NULL` y `FormulaCalculoVersionId` mapeado por `ClaveFormula/Anio/Version`.
+- `QnaSnapshotTotal`: 2; `QnaSnapshotFuente`: 20; `QnaSnapshotFuenteDetalle`: 250;
+  `QnaSnapshotDetalle`: 337 (166 + 171), con `SnapshotCalculoV2DetalleId` remapeado.
+- Respaldos: `BAK_RevisionSnapLink_20261106`, `BAK_LineaSnapLink_20261106`,
+  `BAK_RevisionSnapLink_fix_20261106`.
+
+### Incidencia y corrección
+
+El primer enlace de `Revision.LiquidacionSnapshotId` no aplicó porque en la Fase 1a
+esas filas quedaron en NULL y el UPDATE filtraba por los ids de Producción (6/7).
+Se corrigió enlazando por período para los conceptos **2 y 12** (como en Producción;
+el concepto 1 permanece NULL): 1826→5 y 1926→6.
+
+### Verificación de reportes (API Calidad)
+
+| Prueba | Resultado |
+|---|---|
+| `por-afiliado` 1826 | concepto 2 `DISPONIBLE`, `coincideConRevisa=true` (FV 18,998.72) |
+| `por-afiliado` 1926 | concepto 2 `DISPONIBLE`, `coincideConRevisa=true` (FV 19,452.82) |
+| `revision` 1826 / 1926 | `COMPLETADA`, 13 conceptos |
+
+## Checklist de no-regresión para aplicar la Q20 (2026)
+
+Verificado el 2026-11-06:
+
+| Elemento | Estado |
+|---|---|
+| Cabecera Entidad (`periodo-trabajo`) | **2026 · Q20/2026 · APLICAR** |
+| Firebird `AP_G_APLICADO_TIPO('04','24','01','01')` | `2026` (31-oct-2026) |
+| `QnaSnapshot` 2026 | 0 (se generará en vivo) |
+| `conciliacion.Revision` 2026 | 0 |
+| `pagos.LineaCapturaPeriodo` 2026 | 0 (se generará en vivo) |
+| `liquidacion.QnaProceso` Q20 | 0 |
+| `dbo.NominaAplicacionQnalCarga` Q20 | 0 (subirán su TXT) |
+| `aportaciones.FormulaCalculoVersion` | id 2, `APORTACIONES-NOMINA` v2, 2026, activa 1–24 |
+| `/health/detailed` | 200 |
+| REVISA 1926 (concepto 12) | presente (cadena de saldo anterior) |
+
+Con esto, la capacitación puede cargar el TXT, capturar snapshot, generar REVISA,
+línea de captura y cerrar la Q20 sin datos previos en conflicto.
+
