@@ -110,6 +110,7 @@
     "migrate:ajustes:operativo:produccion": "npm run verify:database:environments && tsx scripts/migrate-ajustes-operativo-produccion.ts",
     "apply:ajustes:operativo:produccion": "tsx scripts/migrate-ajustes-operativo-produccion.ts --execute --confirm-production=SII-ISSSSPEA-PROD",
     "seed:rol:ajustes:sistemas": "tsx scripts/seed-rol-ajustes-sistemas.ts",
+    "catalogo:04-24:calidad": "tsx scripts/crear-catalogo-04-24-calidad.ts",
     "create:usuarios:entidades:calidad": "tsx scripts/create-usuarios-entidades-calidad.ts",
     "create:usuario:ajustes": "tsx scripts/create-usuario-ajustes.ts",
     "cleanup:qna:application-artifacts:sql": "tsx scripts/cleanup-qna-application-artifacts-sql.ts",
