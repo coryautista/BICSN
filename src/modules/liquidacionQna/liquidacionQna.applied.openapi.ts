@@ -18,10 +18,10 @@ const adminSource = { type:'object',additionalProperties:false,required:[...publ
 } } as const;
 const source = { oneOf:[publicSource,adminSource] } as const;
 const scopeProperties = { entidadId:{type:'integer',minimum:1},anio:{type:'integer'},quincena:{type:'integer',minimum:1,maximum:24},periodo:{type:'string',pattern:'^\\d{4}$'},
-  organica0:{type:'string',pattern:'^\\d{2}$'},organica1:{type:'string',pattern:'^\\d{2}$'},organica2:{type:'string',pattern:'^\\d{2}$'},organica3:{type:'string',pattern:'^\\d{2}$'},
+  organica0:{type:'string',pattern:'^\\d{2}$'},organica1:{type:'string',pattern:'^\\d{2}$'},organica2:nullable({type:'string',pattern:'^\\d{2}$'}),organica3:nullable({type:'string',pattern:'^\\d{2}$'}),
   estadoProceso:{const:'TERMINADO'} } as const;
 const officialProperties = { ...scopeProperties,liquidacionSnapshotId:id,ambiente:{type:'string',enum:['DESARROLLO','CALIDAD','PRODUCCION']},revision:{type:'integer',minimum:1},
-  snapshotCalculoV2Id:id,nominaCargaId:id,formulaCalculoVersionId:id,precisionPolicy:{type:'string'},hashContenido:hash,
+  snapshotCalculoV2Id:id,nominaCargaId:nullable(id),formulaCalculoVersionId:id,precisionPolicy:{type:'string'},hashContenido:hash,
   fechaAplicacion:{type:'string',format:'date-time'},fechaCreacion:{type:'string',format:'date-time'},fuente:{const:'SNAPSHOT_OFICIAL'},reconstructionStrategy:{type:'null'} } as const;
 const reconstructedProperties = { ...officialProperties,snapshotCalculoV2Id:nullable(id),nominaCargaId:nullable(id),formulaCalculoVersionId:nullable(id),
   fuente:{const:'SNAPSHOT_OFICIAL_RECONSTRUIDO'},reconstructionStrategy:{const:'SNAPSHOT_V3_V4_PERSISTED_V2_FUNDS'} } as const;

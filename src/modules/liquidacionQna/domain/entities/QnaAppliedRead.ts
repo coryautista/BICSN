@@ -4,8 +4,8 @@ export type QnaAppliedScope = {
   entidadId: number;
   organica0: string;
   organica1: string;
-  organica2: string;
-  organica3: string;
+  organica2: string | null;
+  organica3: string | null;
 };
 
 export type QnaAppliedPeriod = { anio: number; quincena: number };

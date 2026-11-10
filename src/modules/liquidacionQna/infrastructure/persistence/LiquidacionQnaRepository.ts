@@ -52,6 +52,7 @@ const TOTAL_COLUMNS: Record<Exclude<keyof QnaTotals, 'registros'>, string> = {
   totalAportacionesA2: 'TotalAportacionesA2', totalRetencionesA2: 'TotalRetencionesA2', totalGeneralA2: 'TotalGeneralA2',
 };
 const TOTAL_SELECT = Object.entries(TOTAL_COLUMNS).map(([key, column]) => `CONVERT(VARCHAR(40),CAST(t.${column} AS DECIMAL(19,2))) AS ${key}`).join(',');
+const orgKey = (value: unknown): string | null => (value == null ? null : String(value));
 const APPLIED_CTE = `
   WITH Terminadas AS (
     SELECT tr.QnaProcesoId,tr.LiquidacionSnapshotId,tr.FechaCreacion AS FechaAplicacion,tr.QnaProcesoTransicionId,
@@ -249,7 +250,7 @@ export class LiquidacionQnaRepository implements ILiquidacionQnaRepository {
     if(structuralProblem){const code=String(structuralProblem.IntegrityCode??'QNA_APLICADA_LEGACY_OWNERSHIP_CONFLICT');
       qnaFail(code==='QNA_APLICADA_LEGACY_AMBIGUA'?'La evidencia historica aplicada es ambigua':'La evidencia aplicada no cumple integridad',code,code.includes('AMBIGUA')||code.includes('CONFLICT')?409:500);}
     const mapSelection=(row:Record<string,any>):AppliedSelectionRecord=>row.Fuente==='HISTORICO_LEGACY'
-      ? {id:null,processId:null,appliedAt:new Date(row.FechaAplicacion),version:0 as const,scope:{entidadId:Number(row.EntidadId),anio:Number(row.Anio),quincena:Number(row.Quincena),organica0:String(row.Organica0),organica1:String(row.Organica1),organica2:String(row.Organica2),organica3:String(row.Organica3)}}
+      ? {id:null,processId:null,appliedAt:new Date(row.FechaAplicacion),version:0 as const,scope:{entidadId:Number(row.EntidadId),anio:Number(row.Anio),quincena:Number(row.Quincena),organica0:String(row.Organica0),organica1:String(row.Organica1),organica2:orgKey(row.Organica2),organica3:orgKey(row.Organica3)}}
       : {id:String(row.LiquidacionSnapshotId),processId:String(row.QnaProcesoId),appliedAt:new Date(row.FechaAplicacion),version:Number(row.VersionEsquema) as 3|4|5};
     const selections=sets[3].map(mapSelection);
     const v5=selections.filter(item=>item.version===5) as Array<{id:string;processId:string;appliedAt:Date;version:5}>;
@@ -560,7 +561,7 @@ export class LiquidacionQnaRepository implements ILiquidacionQnaRepository {
 
   private mapReconstructedMetadata(row: Record<string, any>, appliedAt: Date): QnaAppliedMetadata {
     return { liquidacionSnapshotId: String(row.LiquidacionSnapshotId), entidadId: Number(row.EntidadId), anio: Number(row.Anio), quincena: Number(row.Quincena),
-      periodo: String(row.Periodo), organica0: String(row.Organica0), organica1: String(row.Organica1), organica2: String(row.Organica2), organica3: String(row.Organica3),
+      periodo: String(row.Periodo), organica0: String(row.Organica0), organica1: String(row.Organica1), organica2: orgKey(row.Organica2), organica3: orgKey(row.Organica3),
       ambiente: row.Ambiente, revision: Number(row.Revision), snapshotCalculoV2Id: row.SnapshotCalculoV2Id == null ? null : String(row.SnapshotCalculoV2Id),
       nominaCargaId: row.NominaCargaId == null ? null : String(row.NominaCargaId), formulaCalculoVersionId: row.FormulaCalculoVersionId == null ? null : String(row.FormulaCalculoVersionId),
       precisionPolicy: String(row.PrecisionPolicy), hashContenido: String(row.HashContenido), fechaAplicacion: appliedAt.toISOString(),
@@ -590,7 +591,7 @@ export class LiquidacionQnaRepository implements ILiquidacionQnaRepository {
       qnaFail('La evidencia historica aplicada es ambigua', 'QNA_APLICADA_LEGACY_AMBIGUA', 409);
     const row = result.recordset[0];
     const scope = { entidadId: Number(row.EntidadId), anio: Number(row.Anio), quincena: Number(row.Quincena), organica0: String(row.Organica0),
-      organica1: String(row.Organica1), organica2: String(row.Organica2), organica3: String(row.Organica3) };
+      organica1: String(row.Organica1), organica2: orgKey(row.Organica2), organica3: orgKey(row.Organica3) };
     await this.assertLegacyNotOwned(scope, transaction);
     return { id: null, processId: null, appliedAt: new Date(row.CreatedAt), version: 0, scope };
   }
@@ -962,7 +963,7 @@ export class LiquidacionQnaRepository implements ILiquidacionQnaRepository {
 
   private mapAppliedMetadata(row: Record<string, any>, appliedAt: Date): QnaAppliedMetadata {
     return { liquidacionSnapshotId: String(row.LiquidacionSnapshotId), entidadId: Number(row.EntidadId), anio: Number(row.Anio), quincena: Number(row.Quincena),
-      periodo: String(row.Periodo), organica0: String(row.Organica0), organica1: String(row.Organica1), organica2: String(row.Organica2), organica3: String(row.Organica3),
+      periodo: String(row.Periodo), organica0: String(row.Organica0), organica1: String(row.Organica1), organica2: orgKey(row.Organica2), organica3: orgKey(row.Organica3),
       ambiente: row.Ambiente, revision: Number(row.Revision), snapshotCalculoV2Id: String(row.SnapshotCalculoV2Id), nominaCargaId: row.NominaCargaId == null ? null : String(row.NominaCargaId),
       formulaCalculoVersionId: String(row.FormulaCalculoVersionId), precisionPolicy: String(row.PrecisionPolicy), hashContenido: String(row.HashContenido),
       fechaAplicacion: appliedAt.toISOString(), fechaCreacion: new Date(row.FechaCreacion).toISOString(),
