@@ -1146,13 +1146,20 @@ export async function aplicacionesQNARoutes(fastify: FastifyInstance) {
           }
         : null;
 
-      const dependenciaRows = await executeSafeQuery(
-        'SELECT DESCRIPCION FROM ORGANICA_1 WHERE CLAVE_ORGANICA_0 = ? AND CLAVE_ORGANICA_1 = ?',
-        [org0, org1],
-        undefined,
-        { org0, org1 }
-      );
-      const dependencia = String(dependenciaRows[0]?.DESCRIPCION ?? '').trim() || null;
+      // La descripción de la dependencia es informativa: si la credencial de la
+      // entidad aún no tiene GRANT sobre ORGANICA_1, no debe tumbar la cabecera.
+      let dependencia: string | null = null;
+      try {
+        const dependenciaRows = await executeSafeQuery(
+          'SELECT DESCRIPCION FROM ORGANICA_1 WHERE CLAVE_ORGANICA_0 = ? AND CLAVE_ORGANICA_1 = ?',
+          [org0, org1],
+          undefined,
+          { org0, org1 }
+        );
+        dependencia = String(dependenciaRows[0]?.DESCRIPCION ?? '').trim() || null;
+      } catch {
+        dependencia = null;
+      }
 
       // Obtener repository y ejecutar consulta
       const repository = request.diScope.resolve<IAplicacionesQNARepository>('aplicacionesQNARepo');
