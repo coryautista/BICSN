@@ -57,3 +57,34 @@ Commit `8bee470`.
 
 - Reproducir todo en Producción cuando se autorice (allí Firebird reporta `2126` = Q21).
 - Tras los GRANT del DBA, validar la captura/aplicación de una entidad en Calidad.
+## Causa raíz de los permisos (verificada 2026-11-10)
+
+No falta ningún privilegio al rol. `R_DETERMINA` tiene **342 objetos** con los permisos
+necesarios en Calidad (`ORGANICA_1` D/S/U, `FECHAS_APLICACION` S, `AP_G_APLICADO_TIPO` X,
+`AP_S_FONDOS` X, `AP_G_SALDO_FONDO` X, `ORG_PERSONAL`/`PERSONAL`, `AP_G_FONDOS_ALTBAJ` X,
+`FONDOS_INICIALES_IND`, `RENDIMIENTOS_ANUALES`, `AP_G_FONDOS_REINGRESO_ORD` X, etc.).
+
+Lo que falta es la **pertenencia al rol en la base de Calidad** (`dbQna1426.fdb`):
+
+| Base | Usuarios con `R_DETERMINA` |
+|---|---|
+| Calidad | `DT_04_24`, `DT_04_A2`, `DT_04_B1` |
+| Calidad (faltan) | **`DT_04_B2`, `DT_04_B0`, `DT_04_56`, `DT_04_26`, `DT_04_57`** |
+| Producción (`Afiliados`) | los 8 usuarios ya lo tienen |
+
+Al conectar sin la membresía, Firebird deja `CURRENT_ROLE = NONE` y las lecturas fallan con
+`no permission for SELECT access to TABLE ...`. El usuario técnico `DES` funciona porque es
+miembro del rol, pero **no tiene ADMIN OPTION** para otorgarlo.
+
+### Acción requerida (DBA, base de Calidad)
+
+```sql
+GRANT R_DETERMINA TO USER DT_04_B0;
+GRANT R_DETERMINA TO USER DT_04_56;
+GRANT R_DETERMINA TO USER DT_04_26;
+GRANT R_DETERMINA TO USER DT_04_57;
+GRANT R_DETERMINA TO USER DT_04_B2;
+```
+
+Verificación posterior: `SELECT CURRENT_ROLE FROM RDB$DATABASE` con cada credencial debe
+devolver `R_DETERMINA`, y `AP_G_APLICADO_TIPO`/`ORGANICA_1` deben responder.
