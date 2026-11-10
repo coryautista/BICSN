@@ -5,18 +5,25 @@ import sql from 'mssql';
 import { DATABASE_ENVIRONMENTS, assertDatabaseEnvironment } from '../src/config/databaseEnvironments.js';
 
 /**
- * Crea el catálogo versionado 2026-A para 04/24 en Calidad y enlaza las 26
- * categorías legacy existentes (CategoriaPuestoCatalogoId NULL) al catálogo.
+ * Crea el catálogo versionado 2026-A para 04/24 y enlaza las categorías legacy
+ * existentes (CategoriaPuestoCatalogoId NULL) al catálogo.
  *
  * Motivo: el trigger TR_AfiliadoOrgVigente_CategoriaVersionada rechaza altas con
  * categorías legacy (AFILIADO_ORG_VIGENTE_CATEGORIA_INVALIDA).
  *
- *   tsx scripts/crear-catalogo-04-24-calidad.ts             (preview)
+ *   tsx scripts/crear-catalogo-04-24-calidad.ts             (preview Calidad)
  *   tsx scripts/crear-catalogo-04-24-calidad.ts --execute --confirm-quality=SII-ISSSSPEA
+ *   tsx scripts/crear-catalogo-04-24-calidad.ts --environment=PRODUCCION
+ *   tsx scripts/crear-catalogo-04-24-calidad.ts --environment=PRODUCCION --execute --confirm-prod=SII-ISSSSPEA-PROD
  */
 const EXECUTE = process.argv.includes('--execute');
-const CONFIRMED = process.argv.includes('--confirm-quality=SII-ISSSSPEA');
-const QUALITY = DATABASE_ENVIRONMENTS.CALIDAD;
+const ENVIRONMENT = (process.argv.find((arg) => arg.startsWith('--environment='))?.split('=')[1] ?? 'CALIDAD').toUpperCase();
+if (ENVIRONMENT !== 'CALIDAD' && ENVIRONMENT !== 'PRODUCCION') {
+  throw new Error(`AMBIENTE_NO_PERMITIDO:${ENVIRONMENT}`);
+}
+const CONFIRM_FLAG = ENVIRONMENT === 'PRODUCCION' ? '--confirm-prod=SII-ISSSSPEA-PROD' : '--confirm-quality=SII-ISSSSPEA';
+const CONFIRMED = process.argv.includes(CONFIRM_FLAG);
+const TARGET = DATABASE_ENVIRONMENTS[ENVIRONMENT];
 const ORG = { org0: '04', org1: '24', org2: '01', org3: '01' } as const;
 const VERSION = { anio: 2026, numero: 1, vigenciaInicio: '2026-01-01', fuenteVigenciaVisible: '2026-01-01', fuenteFechaCorte: '2026-11-10' } as const;
 const ACTOR = 'ADOPCION_LEGACY_04_24';
@@ -24,11 +31,11 @@ const MOTIVO = 'ADOPCION LEGACY 04/24 2026-A';
 const APPLOCK = 'CATEGORIA-PUESTO-04-24-01-01';
 const SUFIJO = '20261110';
 
-if (EXECUTE && !CONFIRMED) throw new Error('CONFIRMACION_REQUERIDA:--confirm-quality=SII-ISSSSPEA');
+if (EXECUTE && !CONFIRMED) throw new Error(`CONFIRMACION_REQUERIDA:${CONFIRM_FLAG}`);
 
-process.env.SQLSERVER_DB = QUALITY.sqlDatabase;
-process.env.FIREBIRD_DATABASE = QUALITY.firebirdDatabase;
-assertDatabaseEnvironment('CALIDAD', process.env.SQLSERVER_DB, process.env.FIREBIRD_DATABASE);
+process.env.SQLSERVER_DB = TARGET.sqlDatabase;
+process.env.FIREBIRD_DATABASE = TARGET.firebirdDatabase;
+assertDatabaseEnvironment(ENVIRONMENT, process.env.SQLSERVER_DB, process.env.FIREBIRD_DATABASE);
 
 const { connectDatabase, closeDatabaseConnection } = await import('../src/db/mssql.js');
 const pool = await connectDatabase();
@@ -38,7 +45,7 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v).to
 
 try {
   const database = String((await pool.request().query('SELECT DB_NAME() AS Nombre')).recordset[0]?.Nombre ?? '');
-  assert.equal(database, QUALITY.sqlDatabase, 'DESTINO_SQL_NO_PERMITIDO');
+  assert.equal(database, TARGET.sqlDatabase, 'DESTINO_SQL_NO_PERMITIDO');
 
   const categorias = (await pool.request()
     .input('org0', sql.Char(2), ORG.org0)
@@ -89,6 +96,7 @@ try {
 
   console.log(JSON.stringify({
     mode: EXECUTE ? 'EXECUTE' : 'PREVIEW',
+    environment: ENVIRONMENT,
     database,
     ambito: '04/24/01/01',
     version: VERSION,

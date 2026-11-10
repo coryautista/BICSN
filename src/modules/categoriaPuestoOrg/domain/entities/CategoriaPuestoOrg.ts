@@ -67,4 +67,5 @@ export interface ListCategoriaPuestoOrgFilters {
   org3?: string;
   vigenciaInicio?: string;
   categoria?: string;
+  soloCatalogoActivo?: boolean;
 }

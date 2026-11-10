@@ -218,7 +218,8 @@ export default async function categoriaPuestoOrgRoutes(app: FastifyInstance) {
       // Filter by user's orgánicas
       const filters = {
         org0: claveOrganica0,
-        org1: claveOrganica1
+        org1: claveOrganica1,
+        soloCatalogoActivo: true
       };
 
       const getAllCategoriaPuestoOrgQuery = req.diScope.resolve<GetAllCategoriaPuestoOrgQuery>('getAllCategoriaPuestoOrgQuery');

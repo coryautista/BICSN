@@ -610,7 +610,7 @@ export async function createAfiliadoAfiliadoOrgMovimientoService(data: {
       aplicar: data.aplicar ?? null,
       bc: data.bc ?? null,
       porcentaje: data.porcentaje ?? null,
-      categoriaPuestoOrgId: data.categoriaPuestoOrgId ?? null
+      categoriaPuestoOrgId: Number(data.categoriaPuestoOrgId) > 0 ? Number(data.categoriaPuestoOrgId) : null
     },
     movimiento: {
       quincenaId,

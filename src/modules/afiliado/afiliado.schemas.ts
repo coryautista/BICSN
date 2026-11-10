@@ -109,7 +109,7 @@ export const CreateAfiliadoAfiliadoOrgMovimientoSchema = z.object({
   aplicar: z.boolean().nullable().optional(),
   bc: z.string().max(30).nullable().optional(),
   porcentaje: z.number().nullable().optional(),
-  categoriaPuestoOrgId: z.number().int().nullable().optional(),
+  categoriaPuestoOrgId: z.number().int().nullable().optional().transform((value) => (value != null && value > 0 ? value : null)),
   esCambioEntidad: z.boolean().optional().default(false),
 
   // Movimiento fields

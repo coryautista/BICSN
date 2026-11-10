@@ -112,6 +112,9 @@ export class CategoriaPuestoOrgRepository implements ICategoriaPuestoOrgReposito
       query += ' AND c.Categoria = @categoria';
       request.input('categoria', sql.NVarChar(200), filters.categoria);
     }
+    if (filters.soloCatalogoActivo) {
+      query += ' AND c.CategoriaPuestoCatalogoId IS NOT NULL AND cat.Activo = 1';
+    }
 
     query += ' ORDER BY c.Nivel, c.Org0, c.Org1, c.Org2, c.Org3, c.VigenciaInicio DESC, c.Categoria';
 
