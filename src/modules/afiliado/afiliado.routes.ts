@@ -2375,6 +2375,11 @@ export default async function afiliadoRoutes(app: FastifyInstance) {
                 .filter(Boolean)
                 .join("");
 
+        const internoNormalizado =
+          [parsed.data.interno, parsed.data.internoOrg]
+            .map((value) => Number(value))
+            .find((value) => Number.isInteger(value) && value > 0) ?? null;
+
         const createCompleteAfiliadoCommand =
           req.diScope.resolve<CreateCompleteAfiliadoCommand>(
             "createCompleteAfiliadoCommand",
@@ -2405,7 +2410,7 @@ export default async function afiliadoRoutes(app: FastifyInstance) {
             sexo: parsed.data.sexo ?? null,
             correoElectronico: parsed.data.correoElectronico ?? null,
             estatus: parsed.data.estatus ?? true,
-            interno: parsed.data.interno ?? 0,
+            interno: internoNormalizado,
             noEmpleado: parsed.data.noEmpleado ?? null,
             localidad: parsed.data.localidad ?? null,
             municipio: parsed.data.municipio ?? null,
@@ -2432,7 +2437,7 @@ export default async function afiliadoRoutes(app: FastifyInstance) {
             claveOrganica1,
             claveOrganica2,
             claveOrganica3,
-            interno: parsed.data.internoOrg ?? null,
+            interno: internoNormalizado,
             sueldo: parsed.data.sueldo ?? null,
             otrasPrestaciones: parsed.data.otrasPrestaciones ?? null,
             quinquenios: parsed.data.quinquenios ?? null,

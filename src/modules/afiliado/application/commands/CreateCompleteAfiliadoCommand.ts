@@ -18,6 +18,7 @@ import { syncMovimientoNominaDiasLaborados, validarMovimientoAntesDeTxt, validar
 import { validarFechaMovimientoPeriodo } from '../../domain/services/MovimientoFechaPolicy.js';
 import { AsignacionesRepository } from '../../../asignaciones/infrastructure/persistence/AsignacionesRepository.js';
 import { AsignacionesFirebirdService } from '../../../asignaciones/infrastructure/firebird/AsignacionesFirebirdService.js';
+import type { IOrgPersonalRepository } from '../../../orgPersonal/domain/repositories/IOrgPersonalRepository.js';
 
 const logger = pino({
   name: 'createCompleteAfiliadoCommand',
@@ -39,7 +40,8 @@ async function hasNumQuinqueniosColumn(executor: Transaction): Promise<boolean> 
 export class CreateCompleteAfiliadoCommand {
   constructor(
     private mssqlPool: ConnectionPool,
-    private asignacionesFirebirdService: AsignacionesFirebirdService
+    private asignacionesFirebirdService: AsignacionesFirebirdService,
+    private orgPersonalRepo: IOrgPersonalRepository
   ) {}
 
   async execute(data: CreateCompleteAfiliadoData): Promise<CompleteAfiliadoResult> {
@@ -55,18 +57,27 @@ export class CreateCompleteAfiliadoCommand {
 
     const transaction = this.mssqlPool.transaction();
     try {
-      const internoAlta = Number(data.afiliadoOrg.interno ?? data.afiliado.interno ?? 0);
-      if (!Number.isInteger(internoAlta) || internoAlta <= 0) {
-        throw new AfiliadoValidationError(
-          'El alta requiere un interno válido para registrar la relación vigente.',
-          { field: 'interno', reason: 'interno_requerido_alta' }
-        );
+      const internoDeclarado = Number(data.afiliadoOrg.interno ?? data.afiliado.interno ?? 0);
+      let internoAlta: number | null = Number.isInteger(internoDeclarado) && internoDeclarado > 0 ? internoDeclarado : null;
+      if (internoAlta === null && data.movimiento.tipoMovimientoId === 1) {
+        internoAlta = await this.resolverInternoPorCurp(data);
       }
       if (data.movimiento.tipoMovimientoId === 1) {
-        await this.validarEntidadAlta(data, internoAlta);
+        if (internoAlta !== null) {
+          await this.validarEntidadAlta(data, internoAlta);
+        } else {
+          logger.warn(
+            { ...logContext, reason: 'alta_sin_interno' },
+            'Alta sin interno en el padron: se omite la relacion vigente y la validacion de entidad'
+          );
+        }
       }
       await transaction.begin();
-      await this.validarAfiliadoNoDuplicado(transaction, data, internoAlta);
+      if (internoAlta !== null) {
+        await this.validarAfiliadoNoDuplicado(transaction, data, internoAlta);
+      } else {
+        await this.validarAfiliadoNoDuplicadoPorCurp(transaction, data);
+      }
 
       // Determinar el periodo dentro de la transacción del alta.
       let quincenaAplicacion = data.afiliado.quincenaAplicacion;
@@ -209,6 +220,12 @@ export class CreateCompleteAfiliadoCommand {
       // Insertar AfiliadoOrg
       // Verificar si la columna numQuinquenios existe
       const hasNumQuinquenios = await hasNumQuinqueniosColumn(transaction);
+      const categoriaPuestoOrgId = Number(data.afiliadoOrg.categoriaPuestoOrgId) > 0
+        ? Number(data.afiliadoOrg.categoriaPuestoOrgId)
+        : null;
+      const categoriaParaAfiliadoOrg = categoriaPuestoOrgId !== null && internoAlta === null
+        ? categoriaPuestoOrgId
+        : null;
 
       const afiliadoOrgRequest = transaction.request()
         .input('afiliadoId', sql.Int, afiliadoId)
@@ -236,6 +253,7 @@ export class CreateCompleteAfiliadoCommand {
         .input('aplicar', sql.Bit, data.afiliadoOrg.aplicar)
         .input('bc', sql.VarChar(30), data.afiliadoOrg.bc)
         .input('porcentaje', sql.Decimal(9, 4), data.afiliadoOrg.porcentaje)
+        .input('categoriaPuestoOrgId', sql.BigInt, categoriaParaAfiliadoOrg)
         .input('ctxFechaEfectiva', sql.Date, data.movimiento.fechaMovimiento ? new Date(data.movimiento.fechaMovimiento) : new Date())
         .input('ctxMotivo', sql.NVarChar(500), 'ALTA_AFILIADO')
         .input('ctxActor', sql.NVarChar(100), data.movimiento.creadoPorUid
@@ -258,7 +276,7 @@ export class CreateCompleteAfiliadoCommand {
           claveOrganica0, claveOrganica1, claveOrganica2, claveOrganica3,
           interno, sueldo, otrasPrestaciones, quinquenios, activo,
           fechaMovAlt, orgs1, orgs2, orgs3, orgs4, dSueldo,
-          dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje
+          dOtrasPrestaciones, dQuinquenios, aplicar, bc, porcentaje, CategoriaPuestoOrgId
           ${hasNumQuinquenios ? ', numQuinquenios' : ''}
         )
         OUTPUT INSERTED.id INTO @insertedAfiliadoOrg (id)
@@ -267,7 +285,7 @@ export class CreateCompleteAfiliadoCommand {
           @claveOrganica0, @claveOrganica1, @claveOrganica2, @claveOrganica3,
           @interno, @sueldo, @otrasPrestaciones, @quinquenios, @activo,
           @fechaMovAlt, @orgs1, @orgs2, @orgs3, @orgs4, @dSueldo,
-          @dOtrasPrestaciones, @dQuinquenios, @aplicar, @bc, @porcentaje
+          @dOtrasPrestaciones, @dQuinquenios, @aplicar, @bc, @porcentaje, @categoriaPuestoOrgId
           ${hasNumQuinquenios ? ', @numQuinquenios' : ''}
         );
 
@@ -284,7 +302,7 @@ export class CreateCompleteAfiliadoCommand {
 
       // F5: el alta deja la categoría vigente en AfiliadoOrgVigente. El
       // histórico EFECTIVA lo escribe el trigger con el contexto de sesión.
-      if (data.afiliadoOrg.categoriaPuestoOrgId) {
+      if (categoriaPuestoOrgId !== null && internoAlta !== null) {
         const asignacionesRepo = new AsignacionesRepository(this.mssqlPool);
         const actor = data.movimiento.creadoPorUid
           ?? (data.movimiento.creadoPor != null ? String(data.movimiento.creadoPor) : 'SISTEMA');
@@ -308,7 +326,7 @@ export class CreateCompleteAfiliadoCommand {
             claveOrganica1: data.afiliadoOrg.claveOrganica1,
             claveOrganica2: data.afiliadoOrg.claveOrganica2,
             claveOrganica3: data.afiliadoOrg.claveOrganica3,
-            categoriaPuestoOrgId: data.afiliadoOrg.categoriaPuestoOrgId,
+            categoriaPuestoOrgId: categoriaPuestoOrgId,
             sueldoBrutoMensual: data.afiliadoOrg.sueldo ?? 0,
             porcentaje: data.afiliadoOrg.porcentaje ?? 0,
             bc: data.afiliadoOrg.bc,
@@ -588,6 +606,54 @@ export class CreateCompleteAfiliadoCommand {
    * (afi.AfiliadoOrg) o una relación ACTIVA en afi.AfiliadoOrgVigente; si hay,
    * responde 409 AFILIADO_YA_EXISTE. No se duplica por CURP/RFC.
    */
+  private async resolverInternoPorCurp(data: CreateCompleteAfiliadoData): Promise<number | null> {
+    const curp = String(data.afiliado.curp ?? '').trim();
+    const org0 = String(data.afiliadoOrg.claveOrganica0 ?? '').trim();
+    const org1 = String(data.afiliadoOrg.claveOrganica1 ?? '').trim();
+    if (!curp || !org0 || !org1) return null;
+    try {
+      const registro = await this.orgPersonalRepo.findBySearch(curp, { org0, org1 });
+      const interno = Number(registro?.interno ?? 0);
+      if (Number.isInteger(interno) && interno > 0) {
+        logger.info({ curp, interno, reason: 'interno_resuelto_por_curp' }, 'Interno resuelto desde Firebird para el alta');
+        return interno;
+      }
+    } catch (error: any) {
+      logger.warn({ curp, error: error?.message, reason: 'interno_no_resuelto' }, 'No se pudo resolver el interno por CURP');
+    }
+    return null;
+  }
+
+  private async validarAfiliadoNoDuplicadoPorCurp(
+    executor: Transaction,
+    data: CreateCompleteAfiliadoData
+  ): Promise<void> {
+    const curp = String(data.afiliado.curp ?? '').trim();
+    if (!curp) return;
+    const result = await executor.request()
+      .input('curp', sql.VarChar(30), curp)
+      .query(`
+        SELECT TOP 1 a.id AS afiliadoIdExistente
+        FROM afi.Afiliado a WITH (UPDLOCK, HOLDLOCK)
+        WHERE UPPER(LTRIM(RTRIM(ISNULL(a.curp, '')))) = UPPER(LTRIM(RTRIM(@curp)));
+      `);
+    const existente = result.recordset[0];
+    if (!existente) return;
+    throw new AfiliadoYaExisteError({
+      interno: null,
+      organica: {
+        org0: data.afiliadoOrg.claveOrganica0 ?? '',
+        org1: data.afiliadoOrg.claveOrganica1 ?? '',
+        org2: data.afiliadoOrg.claveOrganica2 ?? null,
+        org3: data.afiliadoOrg.claveOrganica3 ?? null
+      },
+      afiliadoIdExistente: existente.afiliadoIdExistente == null ? null : Number(existente.afiliadoIdExistente),
+      afiliadoOrgIdExistente: null,
+      fuente: 'AFILIADO_CURP',
+      curp
+    });
+  }
+
   private async validarAfiliadoNoDuplicado(
     executor: Transaction,
     data: CreateCompleteAfiliadoData,

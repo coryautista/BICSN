@@ -37,19 +37,16 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
 }): Promise<{ afiliado: Afiliado; afiliadoOrg: AfiliadoOrg; movimiento: Movimiento }> {
   const p = await getPool();
   const categoriaPuestoOrgIdNormalizada = Number(data.afiliadoOrg.categoriaPuestoOrgId) > 0 ? Number(data.afiliadoOrg.categoriaPuestoOrgId) : null;
+  const internoDeclarado = Number(data.afiliadoOrg.interno ?? data.afiliado.interno ?? 0);
+  const internoVigente = Number.isInteger(internoDeclarado) && internoDeclarado > 0 ? internoDeclarado : null;
   const transaction = p.transaction();
   try {
-    const internoAlta = Number(data.afiliadoOrg.interno ?? data.afiliado.interno ?? 0);
-    if (data.movimiento.tipoMovimientoId === 1) {
-      if (!Number.isInteger(internoAlta) || internoAlta <= 0) {
-        throw new AfiliadoValidationError('El alta requiere un interno vÃ¡lido.', {
-          field: 'interno', reason: 'interno_requerido_alta'
-        });
-      }
+    const internoAlta = internoVigente;
+    if (data.movimiento.tipoMovimientoId === 1 && internoAlta !== null) {
       await validarEntidadAlta(internoAlta, data.afiliadoOrg);
     }
     await transaction.begin();
-    if (data.movimiento.tipoMovimientoId === 1) {
+    if (data.movimiento.tipoMovimientoId === 1 && internoAlta !== null) {
       await validarAfiliadoNoDuplicado(transaction, internoAlta, data.afiliadoOrg);
     }
 
@@ -82,7 +79,7 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
     validarQuincenaAplicacion(quincenaAplicacion, anioAplicacion);
     await validarMovimientoUnicoEnPeriodo({
       executor: transaction,
-      interno: internoAlta > 0 ? internoAlta : data.afiliado.interno,
+      interno: internoAlta ?? data.afiliado.interno ?? null,
       quincena: quincenaAplicacion,
       anio: anioAplicacion
     });
@@ -205,7 +202,9 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
       .input(
         'categoriaPuestoOrgId',
         sql.BigInt,
-        data.movimiento.tipoMovimientoId === 1 ? null : categoriaPuestoOrgIdNormalizada
+        data.movimiento.tipoMovimientoId === 1
+          ? (internoVigente === null ? categoriaPuestoOrgIdNormalizada : null)
+          : categoriaPuestoOrgIdNormalizada
       )
       .input('ctxFechaEfectiva', sql.Date, data.movimiento.fechaMovimiento ? new Date(data.movimiento.fechaMovimiento) : new Date())
       .input('ctxMotivo', sql.NVarChar(500), MOTIVOS_MOVIMIENTO[data.movimiento.tipoMovimientoId] ?? `MOVIMIENTO_${data.movimiento.tipoMovimientoId}`)
@@ -258,14 +257,7 @@ export async function createAfiliadoAfiliadoOrgMovimiento(data: {
     // F6: el alta coloca la categorÃ­a en la relaciÃ³n vigente; AfiliadoOrg queda
     // como histÃ³rico sin categorÃ­a. Los movimientos no alta conservan su
     // comportamiento anterior para no alterar CS/bajas legacy.
-    if (data.movimiento.tipoMovimientoId === 1 && categoriaPuestoOrgIdNormalizada !== null) {
-      const internoVigente = Number(data.afiliadoOrg.interno ?? data.afiliado.interno ?? 0);
-      if (!Number.isInteger(internoVigente) || internoVigente <= 0) {
-        throw new AfiliadoValidationError(
-          'El alta requiere un interno vÃ¡lido para registrar la relaciÃ³n vigente.',
-          { field: 'interno', reason: 'interno_requerido_alta' }
-        );
-      }
+    if (data.movimiento.tipoMovimientoId === 1 && categoriaPuestoOrgIdNormalizada !== null && internoVigente !== null) {
       const asignacionesRepo = new AsignacionesRepository(p);
       const actor = data.movimiento.creadoPorUid
         ?? (data.movimiento.creadoPor != null ? String(data.movimiento.creadoPor) : 'SISTEMA');

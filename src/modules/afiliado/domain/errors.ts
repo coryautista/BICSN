@@ -230,15 +230,18 @@ export class InternoValidacionEntidadIncompletaError extends DomainError {
  */
 export class AfiliadoYaExisteError extends DomainError {
   constructor(details: {
-    interno: number;
+    interno: number | null;
     organica: { org0: string; org1: string; org2: string | null; org3: string | null };
     afiliadoIdExistente?: number | null;
     afiliadoOrgIdExistente?: number | null;
-    fuente: 'AFILIADO_ORG' | 'AFILIADO_ORG_VIGENTE';
+    fuente: 'AFILIADO_ORG' | 'AFILIADO_ORG_VIGENTE' | 'AFILIADO_CURP';
+    curp?: string;
   }) {
     super(
-      `AFILIADO_YA_EXISTE: ya existe un afiliado con el interno ${details.interno} `
-      + `en la orgánica ${details.organica.org0}/${details.organica.org1}`,
+      details.fuente === 'AFILIADO_CURP'
+        ? `AFILIADO_YA_EXISTE: ya existe un afiliado con la CURP ${details.curp ?? ''}`
+        : `AFILIADO_YA_EXISTE: ya existe un afiliado con el interno ${details.interno} `
+          + `en la orgánica ${details.organica.org0}/${details.organica.org1}`,
       'AFILIADO_YA_EXISTE',
       409,
       details
