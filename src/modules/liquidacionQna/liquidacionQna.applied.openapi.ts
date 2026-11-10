@@ -6,7 +6,7 @@ const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] }) as 
 const nullableString = nullable({ type: 'string' });
 const domains = ['AHORRO','VIVIENDA','PRESTACIONES','CAIR','GUARDERIAS','TRANSITORIO','AGUINALDO','PCP','PMP','HIP'];
 const warning = { type: 'object', additionalProperties: false, required: ['code','message'], properties: {
-  code:{type:'string'},message:{type:'string'},dominio:{type:'string',enum:domains},
+  code:{type:'string'},message:{type:'string'},dominio:{type:'string'},
 } } as const;
 const publicSource = { type:'object',additionalProperties:false,required:['dominio','tipoFuente','estado','requerida','sourceScale','registros','notApplicableAprobado','errorCode'],properties:{
   dominio:warning.properties.dominio,tipoFuente:{type:'string',enum:['TXT_NOMINA','FIREBIRD','SQL_HISTORICO','MOVIMIENTO']},
