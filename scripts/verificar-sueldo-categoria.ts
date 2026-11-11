@@ -80,7 +80,7 @@ try {
   if (typeof catalogoId !== 'number') fallos.push(`relacion-actual.categoria.categoriaPuestoCatalogoId: ${typeof catalogoId}`);
 
   const qnaVigente = relacionPayload.data?.qnaVigente;
-  if (qnaVigente !== '2126') fallos.push(`relacion-actual.qnaVigente: ${qnaVigente} != 2126`);
+  if (qnaVigente !== '2026') fallos.push(`relacion-actual.qnaVigente: ${qnaVigente} != 2026`);
 
   const filtro = (await fetch(`${BASE_URL}/v1/asignaciones/afiliados?q=80414&org0=04&org1=A2&limite=10`, { headers }).then((r) => r.json())) as any;
   const filaBloqueo = (filtro.data ?? []).find((item: any) => Number(item.interno) === 80414);
