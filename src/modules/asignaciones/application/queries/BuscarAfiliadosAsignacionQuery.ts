@@ -51,6 +51,11 @@ export class BuscarAfiliadosAsignacionQuery {
         const estadoRelacion = filas.length === 0 ? 'SIN_RELACION'
           : conCategoria.length === 0 ? 'SIN_CATEGORIA'
           : conCategoria.length === 1 ? 'CON_CATEGORIA' : 'MULTIPLE';
+        const bruto = elegida?.categoriaIngresoBrutoMensual == null ? null : Number(elegida.categoriaIngresoBrutoMensual);
+        const categoriaPorcentaje = elegida?.categoriaPorcentaje == null ? null : Number(elegida.categoriaPorcentaje);
+        const sueldoCategoria = bruto !== null && categoriaPorcentaje !== null && categoriaPorcentaje > 0 && categoriaPorcentaje <= 100
+          ? Math.round((bruto * categoriaPorcentaje / 100 + Number.EPSILON) * 100) / 100
+          : null;
         return {
           ...afiliado,
           afiliadoOrgId: elegida?.afiliadoOrgId == null ? null : Number(elegida.afiliadoOrgId),
@@ -60,6 +65,8 @@ export class BuscarAfiliadosAsignacionQuery {
           categoriaPuestoOrgId: elegida?.categoriaPuestoOrgId == null ? null : Number(elegida.categoriaPuestoOrgId),
           categoria: elegida?.categoria ?? null,
           nombreCategoria: elegida?.nombreCategoria ?? null,
+          categoriaPorcentaje,
+          sueldoCategoria,
           estadoRelacion,
           puedeAsignar:
             estadoRelacion === 'SIN_RELACION' ||

@@ -70,6 +70,8 @@ export default async function asignacionesRoutes(app: FastifyInstance) {
                   categoriaPuestoOrgId: { type: 'number', nullable: true },
                   categoria: { type: 'string', nullable: true },
                   nombreCategoria: { type: 'string', nullable: true },
+                  categoriaPorcentaje: { type: 'number', nullable: true },
+                  sueldoCategoria: { type: 'number', nullable: true },
                   estadoRelacion: { type: 'string', enum: ['SIN_RELACION', 'SIN_CATEGORIA', 'CON_CATEGORIA', 'MULTIPLE'] },
                   puedeAsignar: { type: 'boolean' }
                 }

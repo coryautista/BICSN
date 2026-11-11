@@ -39,6 +39,8 @@ const logger = pino({
 });
 
 const centavos = (valor: number): number => Math.round((valor + Number.EPSILON) * 100);
+/** Redondea un importe a centavos (misma precision que la columna decimal(18,2)). */
+const redondearImporte = (valor: number): number => centavos(valor) / 100;
 
 /** Compara importes en centavos: la tolerancia es simétrica y no depende del orden. */
 function importesIguen(a: number | null, b: number | null): boolean {
@@ -247,18 +249,7 @@ export class AsignarCategoriaCommand {
       }
 
       // 4. Nuevos valores
-      const nuevoSueldo = input.aplicarSueldoCategoria
-        ? categoriaNueva.ingresoBrutoMensual
-        : (input.sueldoManual ?? relacion.sueldo);
-      if (nuevoSueldo === null || nuevoSueldo <= 0) {
-        throw new AsignacionValidationError('sueldo', 'El sueldo resultante debe ser mayor a 0');
-      }
       const nuevoPorcentaje = categoriaNueva.porcentaje ?? relacion.porcentaje;
-      let nuevoBc = categoriaNueva.baseConfianza ?? relacion.bc;
-
-      // 5. Estado actual en Firebird y decisión de cambio.
-      // La decisión de asignación compara el bruto resultante con Firebird.
-      // La conversión para aplicar AL/CS permanece en la política de movimientos.
       if (
         nuevoPorcentaje === null ||
         !Number.isFinite(nuevoPorcentaje) ||
@@ -270,6 +261,18 @@ export class AsignarCategoriaCommand {
           { porcentaje: nuevoPorcentaje },
         );
       }
+      // El sueldo de la categoría es el ingreso bruto mensual por el porcentaje.
+      const nuevoSueldo = input.aplicarSueldoCategoria
+        ? redondearImporte(categoriaNueva.ingresoBrutoMensual * nuevoPorcentaje / 100)
+        : (input.sueldoManual ?? relacion.sueldo);
+      if (nuevoSueldo === null || nuevoSueldo <= 0) {
+        throw new AsignacionValidationError('sueldo', 'El sueldo resultante debe ser mayor a 0');
+      }
+      let nuevoBc = categoriaNueva.baseConfianza ?? relacion.bc;
+
+      // 5. Estado actual en Firebird y decisión de cambio.
+      // La decisión de asignación compara el sueldo de la categoría con Firebird.
+      // La conversión para aplicar AL/CS permanece en la política de movimientos.
 
       const orgPersonal = await this.asignacionesFirebirdService.getOrgPersonalActual(input.interno, org0, org1);
       if (!orgPersonal) {

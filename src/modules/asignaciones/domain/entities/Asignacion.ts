@@ -123,6 +123,8 @@ export interface AfiliadoBusqueda extends AfiliadoFirebirdBusqueda {
   categoriaPuestoOrgId: number | null;
   categoria: string | null;
   nombreCategoria: string | null;
+  categoriaPorcentaje: number | null;
+  sueldoCategoria: number | null;
   estadoRelacion: 'SIN_RELACION' | 'SIN_CATEGORIA' | 'CON_CATEGORIA' | 'MULTIPLE';
   puedeAsignar: boolean;
 }

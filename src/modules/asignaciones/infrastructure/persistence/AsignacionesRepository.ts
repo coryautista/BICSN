@@ -25,6 +25,8 @@ export interface RelacionBusquedaRow {
   categoriaPuestoOrgId: number | null;
   categoria: string | null;
   nombreCategoria: string | null;
+  categoriaIngresoBrutoMensual: number | null;
+  categoriaPorcentaje: number | null;
 }
 
 export interface AfiliadoUnicoRow {
@@ -126,7 +128,8 @@ export class AsignacionesRepository {
       SELECT v.Interno AS interno, v.AfiliadoOrgVigenteId AS afiliadoOrgVigenteId,
              v.AfiliadoOrgIdOrigen AS afiliadoOrgId, v.AfiliadoId AS afiliadoId, a.folio,
              cp.CategoriaPuestoOrgId AS categoriaPuestoOrgId,
-             cp.Categoria AS categoria, cp.NombreCategoria AS nombreCategoria
+             cp.Categoria AS categoria, cp.NombreCategoria AS nombreCategoria,
+             cp.IngresoBrutoMensual AS categoriaIngresoBrutoMensual, cp.Porcentaje AS categoriaPorcentaje
       FROM afi.AfiliadoOrgVigente v
       LEFT JOIN afi.Afiliado a ON a.id = v.AfiliadoId
       LEFT JOIN afi.CategoriaPuestoOrg cp ON cp.CategoriaPuestoOrgId = v.CategoriaPuestoOrgId
