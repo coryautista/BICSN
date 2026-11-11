@@ -98,7 +98,9 @@ function mapearCategoria(row: any): CategoriaAsignada | null {
     baseConfianza: row.BaseConfianza ?? null,
     vigenciaInicio: row.VigenciaInicioCat ? row.VigenciaInicioCat.toISOString().split('T')[0] : '',
     vigenciaFin: row.VigenciaFinCat ? row.VigenciaFinCat.toISOString().split('T')[0] : null,
-    categoriaPuestoCatalogoId: row.CategoriaPuestoCatalogoId ?? null,
+    categoriaPuestoCatalogoId: row.CategoriaPuestoCatalogoId === null || row.CategoriaPuestoCatalogoId === undefined
+      ? null
+      : Number(row.CategoriaPuestoCatalogoId),
     catalogoActivo: row.CatalogoActivo === null || row.CatalogoActivo === undefined
       ? null
       : row.CatalogoActivo === 1 || row.CatalogoActivo === true,
