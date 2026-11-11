@@ -8,6 +8,7 @@ import {
   AsignacionConflictError,
   AsignacionConfirmacionRequeridaError,
   AsignacionSueldoMenorBloqueadoError,
+  AsignacionSueldoNoConcuerdaError,
   AsignacionCategoriaPendienteError,
   AsignacionQueryError,
   AsignacionCommandError,
@@ -58,6 +59,11 @@ export function handleAsignacionesError(error: any, reply: FastifyReply): Fastif
   if (error instanceof AsignacionValidationError) {
     logger.warn({ ...logContext }, 'Datos inválidos');
     return reply.code(400).send(fail(error.message, 'ASIGNACION_INVALID_DATA'));
+  }
+
+  if (error instanceof AsignacionSueldoNoConcuerdaError) {
+    logger.warn({ ...logContext }, 'Sueldo de categoria no coincide con Delphi');
+    return reply.code(409).send(fail(error.message, 'SUELDO_NO_CONCUERDA', error.details));
   }
 
   if (error instanceof AsignacionSueldoMenorBloqueadoError) {

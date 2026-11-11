@@ -95,6 +95,8 @@ export interface RelacionActualResultado {
   diferencias: DiferenciaCampo[];
   estado: 'CONSISTENTE' | 'DIFERENTE' | 'SIN_FIREBIRD' | 'DETERMINADO_POR_PORCENTAJE';
   categoriasDisponibles: CategoriaDisponible[];
+  /** Quincena vigente (QQAA) reportada por Firebird para la entidad. */
+  qnaVigente: string | null;
   requiereMovimiento: boolean;
   /** m5: false cuando la base de cotización no pudo calcularse desde bruto/%. */
   baseCalculable: boolean;

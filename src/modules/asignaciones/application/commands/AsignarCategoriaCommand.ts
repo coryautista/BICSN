@@ -15,6 +15,7 @@ import {
   AsignacionConflictError,
   AsignacionConfirmacionRequeridaError,
   AsignacionSueldoMenorBloqueadoError,
+  AsignacionSueldoNoConcuerdaError,
   AsignacionCategoriaPendienteError,
   AsignacionDriftFirebirdError,
   AsignacionCommandError
@@ -296,6 +297,14 @@ export class AsignarCategoriaCommand {
       );
 
       const requiereMovimiento = !importesIguen(nuevoSueldo, orgPersonal.sueldo);
+
+      // Regla de negocio: si el sueldo de la categoria no coincide con Delphi no
+      // se permite asignar la relacion (no se genera CS desde esta pantalla).
+      if (requiereMovimiento) {
+        throw new AsignacionSueldoNoConcuerdaError(nuevoSueldo, orgPersonal.sueldo, {
+          categoriaPuestoOrgId: categoriaNueva.categoriaPuestoOrgId,
+        });
+      }
 
       // Un sueldo nuevo menor al vigente queda bloqueado salvo un alta por
       // cambio de entidad explícita.

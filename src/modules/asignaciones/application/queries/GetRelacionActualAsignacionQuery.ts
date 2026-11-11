@@ -148,12 +148,14 @@ export class GetRelacionActualAsignacionQuery {
         categoriasDisponibles,
         movimientoPendiente,
         categoriaPendiente,
+        qnaVigente,
       ] = await Promise.all([
         this.asignacionesRepo.findHistorico(relacionRow.relacion.afiliadoOrgVigenteId),
         this.asignacionesFirebirdService.getOrgPersonalActual(interno, org0Padded, org1Padded),
         categoriasDisponiblesPromise,
         this.asignacionesRepo.findMovimientoPendiente(relacionRow.relacion.afiliadoId),
-        this.asignacionesRepo.findCategoriaPendiente(relacionRow.relacion.afiliadoOrgVigenteId)
+        this.asignacionesRepo.findCategoriaPendiente(relacionRow.relacion.afiliadoOrgVigenteId),
+        this.asignacionesFirebirdService.getQnaVigente(org0Padded, org1Padded)
       ]);
 
       let diferencias: DiferenciaCampo[] = [];
@@ -197,6 +199,7 @@ export class GetRelacionActualAsignacionQuery {
         diferencias,
         estado,
         categoriasDisponibles,
+        qnaVigente,
         requiereMovimiento,
         baseCalculable,
         movimientoPendiente,

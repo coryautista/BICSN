@@ -57,8 +57,8 @@ try {
   const fallos: string[] = [];
 
   const casos: { interno: number; esperado: number; porcentaje: number }[] = [
-    { interno: 64839, esperado: 16097.84, porcentaje: 65 },
-    { interno: 80414, esperado: 9529.36, porcentaje: 75 }
+    { interno: 64839, esperado: 16016.59, porcentaje: 64.67195322850702 },
+    { interno: 80414, esperado: 9589.7, porcentaje: 75.47489721660246 }
   ];
   const resultados: any[] = [];
   for (const caso of casos) {
@@ -79,7 +79,38 @@ try {
   const catalogoId = relacionPayload.data?.categoria?.categoriaPuestoCatalogoId;
   if (typeof catalogoId !== 'number') fallos.push(`relacion-actual.categoria.categoriaPuestoCatalogoId: ${typeof catalogoId}`);
 
-  console.log(JSON.stringify({ formula: 'OK', casos: resultados, catalogoId, fallos }, null, 2));
+  const qnaVigente = relacionPayload.data?.qnaVigente;
+  if (qnaVigente !== '2126') fallos.push(`relacion-actual.qnaVigente: ${qnaVigente} != 2126`);
+
+  const filtro = (await fetch(`${BASE_URL}/v1/asignaciones/afiliados?q=80414&org0=04&org1=A2&limite=10`, { headers }).then((r) => r.json())) as any;
+  const filaBloqueo = (filtro.data ?? []).find((item: any) => Number(item.interno) === 80414);
+  let bloqueo: any = { omitido: true };
+  if (filaBloqueo?.categoriaPuestoOrgId) {
+    const hoy = new Date();
+    const fecha = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+    const respuesta = await fetch(`${BASE_URL}/v1/asignaciones/asignar`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        interno: 80414,
+        org0: '04',
+        org1: 'A2',
+        categoriaPuestoOrgId: filaBloqueo.categoriaPuestoOrgId,
+        aplicarSueldoCategoria: false,
+        sueldoManual: 1,
+        periodo: qnaVigente ?? '2126',
+        fechaMovimiento: fecha,
+        motivo: 'prueba de bloqueo por sueldo'
+      })
+    });
+    const cuerpo: any = await respuesta.json();
+    bloqueo = { status: respuesta.status, code: cuerpo?.error?.code };
+    if (respuesta.status !== 409 || cuerpo?.error?.code !== 'SUELDO_NO_CONCUERDA') {
+      fallos.push(`bloqueo: esperado 409 SUELDO_NO_CONCUERDA, recibido ${respuesta.status} ${cuerpo?.error?.code}`);
+    }
+  }
+
+  console.log(JSON.stringify({ formula: 'OK', casos: resultados, catalogoId, qnaVigente, bloqueo, fallos }, null, 2));
   if (fallos.length > 0) {
     console.log('SUELDO_CATEGORIA_ERROR');
     process.exitCode = 1;

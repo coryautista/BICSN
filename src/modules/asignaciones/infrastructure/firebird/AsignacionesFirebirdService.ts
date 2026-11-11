@@ -112,6 +112,26 @@ export class AsignacionesFirebirdService {
     }));
   }
 
+  /**
+   * Quincena vigente (QQAA) que reporta Firebird para la entidad.
+   * AP_G_APLICADO_TIPO devuelve la siguiente quincena a trabajar.
+   */
+  async getQnaVigente(org0: string, org1: string): Promise<string | null> {
+    try {
+      const rows = await this.consultar(
+        'SELECT QUINCENA FROM AP_G_APLICADO_TIPO(?,?,?,?)',
+        [org0, org1, '01', '01'], org0, org1
+      );
+      const quincena = texto(rows[0]?.QUINCENA);
+      if (!quincena) return null;
+      const normalizada = quincena.padStart(4, '0');
+      if (!/^([0-1]\d|2[0-4])\d{2}$/.test(normalizada)) return null;
+      return normalizada;
+    } catch (error) {
+      logger.warn({ org0, org1, error: error instanceof Error ? error.message : String(error) }, 'No se pudo obtener la QNA vigente de Firebird');
+      return null;
+    }
+  }
   async getOrgPersonalActual(interno: number, org0: string, org1: string): Promise<DatosFirebird | null> {
     const rows = await this.consultar(
       `SELECT FIRST 1

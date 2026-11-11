@@ -38,6 +38,16 @@ export class AsignacionConflictError extends BusinessRuleViolationError {
  * La base calculada es menor que la base vigente en Firebird. Solo se permite
  * continuar en un alta por cambio de entidad explícita.
  */
+export class AsignacionSueldoNoConcuerdaError extends AsignacionConflictError {
+  constructor(sueldoCategoria: number, sueldoDelphi: number | null, details?: any) {
+    super(
+      'El sueldo de la categoría no coincide con el sueldo de Delphi; no se puede asignar la relación.',
+      { sueldoCategoria, sueldoDelphi, ...details }
+    );
+    this.name = 'AsignacionSueldoNoConcuerdaError';
+  }
+}
+
 export class AsignacionSueldoMenorBloqueadoError extends AsignacionConflictError {
   constructor(message: string, baseActual: number | null, baseNueva: number | null) {
     super(message, { baseActual, baseNueva });
