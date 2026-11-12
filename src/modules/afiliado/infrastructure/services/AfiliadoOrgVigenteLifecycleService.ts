@@ -155,14 +155,14 @@ export async function consumirCategoriasAutorizadas(
 
       ;WITH h AS (
         SELECT
-          h.AfiliadoOrgCategoriaHistoricoId,
+          h.AfiliadoOrgVigenteCategoriaHistoricoId,
           h.AfiliadoOrgVigenteId,
           h.MovimientoId,
           h.CategoriaPuestoOrgIdNuevo,
           h.SueldoBrutoMensualNuevo,
           h.PorcentajeNuevo,
           h.BcNuevo,
-          ROW_NUMBER() OVER (PARTITION BY h.MovimientoId ORDER BY h.AfiliadoOrgCategoriaHistoricoId DESC) AS rn
+          ROW_NUMBER() OVER (PARTITION BY h.MovimientoId ORDER BY h.AfiliadoOrgVigenteCategoriaHistoricoId DESC) AS rn
         FROM afi.AfiliadoOrgVigenteCategoriaHistorico h
         INNER JOIN @ids i ON i.MovimientoId = h.MovimientoId
         WHERE h.Estado = 'AUTORIZADO'
@@ -180,8 +180,8 @@ export async function consumirCategoriasAutorizadas(
 
       ;WITH h AS (
         SELECT
-          h.AfiliadoOrgCategoriaHistoricoId,
-          ROW_NUMBER() OVER (PARTITION BY h.MovimientoId ORDER BY h.AfiliadoOrgCategoriaHistoricoId DESC) AS rn
+          h.AfiliadoOrgVigenteCategoriaHistoricoId,
+          ROW_NUMBER() OVER (PARTITION BY h.MovimientoId ORDER BY h.AfiliadoOrgVigenteCategoriaHistoricoId DESC) AS rn
         FROM afi.AfiliadoOrgVigenteCategoriaHistorico h
         INNER JOIN @ids i ON i.MovimientoId = h.MovimientoId
         WHERE h.Estado = 'AUTORIZADO'
@@ -190,7 +190,7 @@ export async function consumirCategoriasAutorizadas(
       SET hist.Estado = 'EFECTIVA',
           hist.FechaEfectivaAplicada = SYSUTCDATETIME()
       FROM afi.AfiliadoOrgVigenteCategoriaHistorico hist
-      INNER JOIN h ON h.AfiliadoOrgCategoriaHistoricoId = hist.AfiliadoOrgCategoriaHistoricoId AND h.rn = 1;
+      INNER JOIN h ON h.AfiliadoOrgVigenteCategoriaHistoricoId = hist.AfiliadoOrgVigenteCategoriaHistoricoId AND h.rn = 1;
 
       EXEC sys.sp_set_session_context @key = N'CategoriaPuestoHistAllowApply', @value = 0;
       EXEC sys.sp_set_session_context @key = N'CategoriaPuestoVigenteSkipHistorico', @value = 0;

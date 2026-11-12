@@ -834,12 +834,12 @@ export class AsignacionesRepository {
       .input('movimientoId', sql.Int, movimientoId)
       .query(`
         SELECT TOP 1
-          AfiliadoOrgCategoriaHistoricoId,
+          AfiliadoOrgVigenteCategoriaHistoricoId AS AfiliadoOrgCategoriaHistoricoId,
           AfiliadoOrgVigenteId,
           Estado
         FROM afi.AfiliadoOrgVigenteCategoriaHistorico WITH (UPDLOCK, HOLDLOCK)
         WHERE MovimientoId = @movimientoId
-        ORDER BY AfiliadoOrgCategoriaHistoricoId DESC;
+        ORDER BY AfiliadoOrgVigenteCategoriaHistoricoId DESC;
       `);
 
     const row = result.recordset[0];
@@ -876,7 +876,7 @@ export class AsignacionesRepository {
           PorcentajeNuevo,
           BcNuevo
         FROM afi.AfiliadoOrgVigenteCategoriaHistorico
-        WHERE AfiliadoOrgCategoriaHistoricoId = @id;
+        WHERE AfiliadoOrgVigenteCategoriaHistoricoId = @id;
       `);
 
     const fila = datos.recordset[0];
