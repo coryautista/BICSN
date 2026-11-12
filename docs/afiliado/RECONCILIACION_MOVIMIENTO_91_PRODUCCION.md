@@ -30,23 +30,43 @@ El error ocurria **despues** de que Firebird confirmo el movimiento
 Estado detectado:
 - Firebird `ORG_PERSONAL` 04/24 ACTIVO: `SUELDO 11,093.64` (= 15,848.06 x 70%), BC B.
 - SQL: movimiento 91 `estatus 'A'`, afiliado 93 `numValidacion 2`, `afiliadosComplete 0`.
-- No existia `AfiliadoOrgVigente` para el interno (el CS se capturo desde el modulo de
-  cambio de sueldo).
 
-Acciones (script `scripts/reconciliar-movimiento-cs-produccion.ts --movimiento=91`):
-- Movimiento 91 -> `estatus 'C'`.
+Acciones correctas:
 - Afiliado 93 -> `numValidacion 7` (Aplicado), `afiliadosComplete = 1`.
 - Historial en `afi.AfiliadoStatusHistory` (usuario `RECONCILIACION_CS`).
+- **El movimiento 91 se queda en `estatus 'A'`.** No se cambia a `'C'`.
 - **Sin** llamadas a Firebird ni movimientos nuevos.
 
-Respaldos: `dbo.BAK_Movimiento_20261112`, `dbo.BAK_Afiliado_20261112`,
-`dbo.BAK_AfiliadoStatusHistory_20261112`.
+### Incidencia durante la primera reconciliacion
 
-Verificacion: `RECONCILIAR_CS_OK` (movimiento `C`, `numValidacion 7`,
-`afiliadosComplete 1`, historial 1).
+En la primera ejecucion se marco el movimiento como `'C'`, interpretandolo como
+"aplicado". En este sistema **`'C'` significa CANCELADO** y el endpoint
+`GET /afiliado/obtener-movimientos-quincenales` (pantalla `dependencia/autorizacion`)
+filtra `m.estatus IN ('A','L')`; por eso el movimiento desaparecio de la pantalla.
 
-## Pendiente (no incluido en este ajuste)
+Se restauro a `'A'` con `scripts/restaurar-estatus-movimiento-cs-produccion.ts`
+(respaldo `dbo.BAK_Movimiento_20261112b`). Verificado por HTTP:
 
-- Revisar el flujo de **cambio de sueldo** para que no aplique movimientos sin aprobacion
-  (el aplicar individual toma todo movimiento con estatus `A`).
-- Fix del front Entidad para el mensaje de alta (esquema `interno` nullable).
+```
+status=200 items=6 mov91=1
+{"folio":44,"afiliadoId":93,"numValidacion":7,"estatus":"A","tipo":5,"quincena":"2026-21"}
+```
+
+## Respaldos
+
+- `dbo.BAK_Movimiento_20261112`
+- `dbo.BAK_Afiliado_20261112`
+- `dbo.BAK_AfiliadoStatusHistory_20261112`
+- `dbo.BAK_Movimiento_20261112b` (antes de restaurar el estatus)
+
+## Scripts
+
+- `scripts/reconciliar-movimiento-cs-produccion.ts` — completa el estado SQL del CS
+  aplicado por Firebird (**no** modifica el estatus del movimiento).
+- `scripts/restaurar-estatus-movimiento-cs-produccion.ts` — revierte un `'C'`/`'L'`
+  puesto por error a `'A'`.
+
+## Referencia obligatoria
+
+Antes de cualquier actualizacion de estatus de movimientos, revisar
+`docs/afiliado/ESTATUS_MOVIMIENTOS_Y_RECONCILIACION.md`.

@@ -123,10 +123,9 @@ try {
     const tx = new sql.Transaction(pool);
     await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {
-      const movimientoActualizado = await new sql.Request(tx)
-        .input('id', sql.Int, MOVIMIENTO_ID)
-        .query(`UPDATE afi.Movimiento SET estatus = 'C' WHERE id = @id AND tipoMovimientoId = 5 AND estatus = 'A'; SELECT @@ROWCOUNT AS afectadas;`);
-      const afectadasMovimiento = Number(movimientoActualizado.recordset[0]?.afectadas ?? 0);
+      // IMPORTANTE: el movimiento NO cambia de estatus. 'C' significa CANCELADO y lo
+      // oculta de dependencia/autorizacion. El estado aplicado se refleja en el
+      // afiliado (numValidacion = 7). Solo se completa el lado SQL.
 
       await new sql.Request(tx)
         .input('id', sql.Int, movimiento.afiliadoId)
@@ -155,7 +154,6 @@ try {
              @motivo, @observaciones, @usuarioId, SYSDATETIME(), @ipAddress, @userAgent);`);
 
       await tx.commit();
-      console.log(JSON.stringify({ afectadasMovimiento }, null, 2));
     } catch (error) {
       await tx.rollback().catch(() => undefined);
       throw error;
@@ -172,7 +170,7 @@ try {
           (SELECT COUNT(*) FROM afi.AfiliadoStatusHistory WHERE afiliadoId = @afiliadoId AND usuarioId = '${ACTOR}') AS historial;`)).recordset[0];
 
     console.log(JSON.stringify({ verificacion, respaldos: BACKUPS }, null, 2));
-    const ok = String(verificacion.estatusMovimiento).trim() === 'C'
+    const ok = ['A', 'L'].includes(String(verificacion.estatusMovimiento).trim())
       && Number(verificacion.numValidacion) === 7
       && Number(verificacion.afiliadosComplete) === 1
       && Number(verificacion.historial) >= 1;
