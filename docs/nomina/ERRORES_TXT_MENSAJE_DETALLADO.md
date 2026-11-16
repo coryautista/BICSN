@@ -55,4 +55,4 @@ Resultado: `NOMINA_UPLOAD_SYNC_COMMAND_OK`.
 
 - build backend: OK.
 - Prueba unitaria: OK.
-- Deploy Calidad: pendiente de registrar al aplicar.
+- Deploy Calidad: `BICSN-calidad-20261116T212131Z.tar.gz`; verificado en el contenedor: `1` ocurrencia de “No se pudo aplicar la carga” y `3` de “catálogo de personal”.
