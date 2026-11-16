@@ -28,8 +28,8 @@ Administrador usa el usuario técnico `DES`, no credenciales por entidad.
 | `/v1/reportes/afiliacion/historial-movimientos` | Historial por periodo/búsqueda/página (`HISTORIAL_MOVIMIENTOS_QUIN_IND`) |
 
 - Orgánica 2 y 3 fijas en `01/01`.
-- `periodo` QQAA explícito; el repositorio usa histórico cerrado si existe y, si no,
-  cálculo vivo (mismo comportamiento que Entidad).
+- `periodo` QQAA explícito. **QNA aplicada vs en proceso** se decide con `afec.BitacoraAfectacionOrg` (último registro):\n  `TERMINADO` o `APLICAR`/`PENDIENTE` → información **histórica** (`HISTORICO_SQL`); en otro caso → cálculo vivo (`CALCULO_VIVO`).\n  Las retenciones también usan históricos (`retenciones.*Historico`) cuando la QNA está aplicada; antes solo consultaban Firebird y podían no cargar.\n- Regla de fuente
+  (mismo comportamiento que Entidad). Detalle por concepto disponible para consulta y PDF.
 - No se invoca `/aplicaciones-qna/sincronizar-periodo-trabajo` ni ninguna operación de escritura.
 
 ## Front Administrador
