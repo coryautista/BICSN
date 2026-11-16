@@ -12,6 +12,8 @@ import { GetPrestamosMedianoPlazoQuery } from '../../aportacionesFondos/applicat
 import { GetPrestamosHipotecariosQuery } from '../../aportacionesFondos/application/queries/GetPrestamosHipotecariosQuery.js';
 import { GetHistorialMovimientosQuincenaFirebirdQuery } from '../../afiliado/application/queries/GetHistorialMovimientosQuincenaFirebirdQuery.js';
 import { GetOrganica1ChildrenQuery } from '../../organicaCascade/application/queries/GetOrganica1ChildrenQuery.js';
+import { getPool, sql } from '../../../db/mssql.js';
+import { AplicacionQuincenalRepository } from '../../aplicacionQuincenal/infrastructure/persistence/AplicacionQuincenalRepository.js';
 
 /**
  * Reportes administrativos de afiliacion.
@@ -114,39 +116,101 @@ export default async function afiliacionReportesRoutes(app: FastifyInstance) {
       const periodo = validarPeriodo(query.periodo);
       const usarDias = String(query.usarDiasLaboradosNomina ?? '') === '1';
       const userId = req.user?.sub;
+      const quincena = Number(periodo.slice(0, 2));
+      const anio = 2000 + Number(periodo.slice(2, 4));
+
+      const pool = await getPool();
+      const bitacora = (await pool.request()
+        .input('org0', sql.Char(2), scope.org0)
+        .input('org1', sql.Char(2), scope.org1)
+        .input('quincena', sql.Int, quincena)
+        .input('anio', sql.Int, anio)
+        .query("SELECT TOP 1 Accion, Resultado FROM afec.BitacoraAfectacionOrg WHERE Entidad='AFILIADOS' AND Org0=@org0 AND Org1=@org1 AND Quincena=@quincena AND Anio=@anio ORDER BY CreatedAt DESC;")).recordset[0];
+      const accion = bitacora?.Accion == null ? null : String(bitacora.Accion).trim().toUpperCase();
+      const resultado = bitacora?.Resultado == null ? null : String(bitacora.Resultado).trim().toUpperCase();
+      const lineaPagoPendiente = accion === 'APLICAR' && resultado === 'PENDIENTE';
+      const usarHistorico = accion === 'TERMINADO' || lineaPagoPendiente;
+
       const conceptos: Record<string, unknown> = {};
       const errores: { tipo: string; message: string }[] = [];
-
-      await runWithTechnicalFirebird(async () => {
-        const ejecutar = async (tipo: string, fn: () => Promise<unknown>, tolerante = false) => {
-          try { conceptos[tipo] = await fn(); } catch (error: any) {
-            errores.push({ tipo, message: error?.message ? String(error.message) : String(error) });
-            if (!tolerante) conceptos[tipo] = null;
-          }
-        };
-        const individual = req.diScope.resolve('getAportacionesIndividualesQuery') as GetAportacionesIndividualesQuery;
-        const aguinaldo = req.diScope.resolve('getAguinaldoQuery') as GetAguinaldoQuery;
-        const transitorio = req.diScope.resolve('getPensionNominaTransitorioQuery') as GetPensionNominaTransitorioQuery;
-        const guarderias = req.diScope.resolve('getAportacionGuarderiasQuery') as GetAportacionGuarderiasQuery;
-        const corto = req.diScope.resolve('getPrestamosQuery') as GetPrestamosQuery;
-        const mediano = req.diScope.resolve('getPrestamosMedianoPlazoQuery') as GetPrestamosMedianoPlazoQuery;
-        const hipotecarios = req.diScope.resolve('getPrestamosHipotecariosQuery') as GetPrestamosHipotecariosQuery;
-
-        for (const tipo of ['ahorro', 'vivienda', 'prestaciones', 'cair'] as const) {
-          await ejecutar(tipo, () => individual.execute(tipo, scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo));
-        }
-        await ejecutar('transitorio', () => transitorio.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo), true);
-        await ejecutar('guarderias', () => guarderias.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo));
-        await ejecutar('aguinaldo', () => aguinaldo.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo));
-        await ejecutar('pcp', () => corto.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, periodo));
-        await ejecutar('pmp', () => mediano.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, periodo));
-        await ejecutar('hipotecarios', () => hipotecarios.execute(scope.org0, scope.org1, false, false, scope.org0, scope.org1, userId, periodo));
+      const redondear = (valor: number) => Math.round((valor + Number.EPSILON) * 100) / 100;
+      const mapFondos = (rows: any[]) => ({
+        datos: rows.map((row: any) => ({
+          interno: row.interno ?? row.Interno ?? null,
+          nombre: row.nombre ?? row.Nombre ?? null,
+          sueldo_base: row.sueldo_base ?? null,
+          afae: row.afae ?? null,
+          afaa: row.afaa ?? null,
+          afe: row.afe ?? null,
+          afpe: row.afpe ?? null,
+          afpa: row.afpa ?? null,
+          total: Number(row.total ?? 0)
+        })),
+        resumen: {
+          total_empleados: rows.length,
+          total_contribucion_a2: redondear(rows.reduce((suma: number, row: any) => suma + Number(row.total ?? 0), 0))
+        },
+        fuente_datos: 'HISTORICO_SQL'
+      });
+      const mapPrestamos = (rows: any[]) => ({
+        prestamos: rows,
+        total_a2: redondear(rows.reduce((suma: number, row: any) => suma + Number(row.cantidad ?? row.total ?? 0), 0)),
+        fuente_datos: 'HISTORICO_SQL'
       });
 
-      return reply.send({ ok: true, data: { org0: scope.org0, org1: scope.org1, org2: ORG2_DEFAULT, org3: ORG3_DEFAULT, periodo, usarDiasLaboradosNomina: usarDias, conceptos, errores } });
+      await runWithTechnicalFirebird(async () => {
+        if (usarHistorico) {
+          const repo = req.diScope.resolve('aplicacionQuincenalRepo') as AplicacionQuincenalRepository;
+          try {
+            const historico = await repo.obtenerHistoricoAportaciones(scope.org0, scope.org1, quincena, anio);
+            conceptos.ahorro = mapFondos(historico.ahorro ?? []);
+            conceptos.vivienda = mapFondos(historico.vivienda ?? []);
+            conceptos.prestaciones = mapFondos(historico.prestaciones ?? []);
+            conceptos.cair = mapFondos(historico.cair ?? []);
+            conceptos.transitorio = mapFondos(historico.transitorio ?? []);
+            conceptos.guarderias = mapFondos(historico.guarderias ?? []);
+            conceptos.aguinaldo = mapFondos(historico.aguinaldo ?? []);
+          } catch (error: any) {
+            errores.push({ tipo: 'historico-aportaciones', message: error?.message ? String(error.message) : String(error) });
+          }
+          try {
+            const historicoRetenciones = await repo.obtenerHistoricoRetenciones(scope.org0, scope.org1, quincena, anio);
+            conceptos.pcp = mapPrestamos(historicoRetenciones.prestamosCortoPlazo ?? []);
+            conceptos.pmp = mapPrestamos(historicoRetenciones.prestamosMedianoPlazo ?? []);
+            conceptos.hipotecarios = mapPrestamos(historicoRetenciones.prestamosHipotecarios ?? []);
+          } catch (error: any) {
+            errores.push({ tipo: 'historico-retenciones', message: error?.message ? String(error.message) : String(error) });
+          }
+        } else {
+          const ejecutar = async (tipo: string, fn: () => Promise<unknown>, tolerante = false) => {
+            try { conceptos[tipo] = await fn(); } catch (error: any) {
+              errores.push({ tipo, message: error?.message ? String(error.message) : String(error) });
+              if (!tolerante) conceptos[tipo] = null;
+            }
+          };
+          const individual = req.diScope.resolve('getAportacionesIndividualesQuery') as GetAportacionesIndividualesQuery;
+          const aguinaldo = req.diScope.resolve('getAguinaldoQuery') as GetAguinaldoQuery;
+          const transitorio = req.diScope.resolve('getPensionNominaTransitorioQuery') as GetPensionNominaTransitorioQuery;
+          const guarderias = req.diScope.resolve('getAportacionGuarderiasQuery') as GetAportacionGuarderiasQuery;
+          const corto = req.diScope.resolve('getPrestamosQuery') as GetPrestamosQuery;
+          const mediano = req.diScope.resolve('getPrestamosMedianoPlazoQuery') as GetPrestamosMedianoPlazoQuery;
+          const hipotecarios = req.diScope.resolve('getPrestamosHipotecariosQuery') as GetPrestamosHipotecariosQuery;
+
+          for (const tipo of ['ahorro', 'vivienda', 'prestaciones', 'cair'] as const) {
+            await ejecutar(tipo, () => individual.execute(tipo, scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo));
+          }
+          await ejecutar('transitorio', () => transitorio.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo), true);
+          await ejecutar('guarderias', () => guarderias.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo));
+          await ejecutar('aguinaldo', () => aguinaldo.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo));
+          await ejecutar('pcp', () => corto.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, periodo));
+          await ejecutar('pmp', () => mediano.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, periodo));
+          await ejecutar('hipotecarios', () => hipotecarios.execute(scope.org0, scope.org1, false, false, scope.org0, scope.org1, userId, periodo));
+        }
+      });
+
+      return reply.send({ ok: true, data: { org0: scope.org0, org1: scope.org1, org2: ORG2_DEFAULT, org3: ORG3_DEFAULT, periodo, usarDiasLaboradosNomina: usarDias, aplicado: usarHistorico, accion, resultado, fuente: usarHistorico ? 'HISTORICO_SQL' : 'CALCULO_VIVO', conceptos, errores } });
     } catch (error) { return errorReply(reply, error); }
   });
-
   app.get('/reportes/afiliacion/historial-movimientos', { preHandler: [requireAuth, requireRole('admin')] }, async (req: any, reply) => {
     try {
       const query = req.query ?? {};
