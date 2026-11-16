@@ -34,10 +34,10 @@ Administrador usa el usuario técnico `DES`, no credenciales por entidad.
 
 ## Front Administrador
 
-- `ReportesAfiliacion.tsx`: opciones *Aportaciones en proceso* e *Historial de movimientos*.
+- `ReportesAfiliacion.tsx`: opciones **Aportaciones y Retenciones** e Historial de movimientos.`r`n- Ambos reportes usan el **año y quincena de la cabecera**; no duplican el selector de periodo.`r`n- Retenciones: los totales por concepto se calculan con los agregados oficiales y, si no vienen, con la suma de los prestamos (total/cantidad), como en Entidad.
 - Componentes nuevos con su propio selector de periodo (desde `contexto`).
 - PDF en ambos reportes:
-  - Aportaciones: resumen con totales y conceptos.
+  - Aportaciones y Retenciones: diseno equivalente al de Entidad (tarjetas de totales y tablas Concepto/Monto).
   - Historial: **todas las páginas del filtro** (pageSize 500), con encabezado de entidad,
     orgánica, periodo y búsqueda.
 - `exportar-html-pdf.ts`: exportación paginada con jsPDF + html2canvas (no usa la utilidad
