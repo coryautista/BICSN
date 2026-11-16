@@ -257,6 +257,22 @@ export default async function afiliacionReportesRoutes(app: FastifyInstance) {
     } catch (error) { return errorReply(reply, error); }
   });
 
+  app.get('/reportes/afiliacion/organica-personal', { preHandler: [requireAuth, requireRole('admin')] }, async (req: any, reply) => {
+    try {
+      const query = req.query ?? {};
+      const scope = alcance(req, query.org0, query.org1);
+      const nombre = String(query.nombre ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
+      if (nombre.length < 3) {
+        return reply.code(400).send({ ok: false, error: { code: 'NOMBRE_REQUERIDO', message: 'Escriba el nombre completo (mínimo 3 caracteres) para buscar en ORG_PERSONAL.' } });
+      }
+      const items = await runWithTechnicalFirebird(() => executeTechnicalQuery(
+        "SELECT FIRST 100 P.INTERNO, TRIM(P.CURP) AS CURP, TRIM(P.RFC) AS RFC, TRIM(P.NOEMPLEADO) AS NOEMPLEADO, P.FULLNAME, TRIM(O.CLAVE_ORGANICA_1) AS ORG1, TRIM(O.CLAVE_ORGANICA_2) AS ORG2, TRIM(O.CLAVE_ORGANICA_3) AS ORG3, TRIM(O.ACTIVO) AS ACTIVO, O.SUELDO FROM PERSONAL P JOIN ORG_PERSONAL O ON O.INTERNO = P.INTERNO WHERE UPPER(TRIM(P.FULLNAME)) = ? AND O.CLAVE_ORGANICA_0 = ? AND O.CLAVE_ORGANICA_1 = ? AND TRIM(O.ACTIVO) = 'A' ORDER BY P.INTERNO",
+        [nombre, scope.org0, scope.org1],
+        30000
+      ));
+      return reply.send({ ok: true, data: { org0: scope.org0, org1: scope.org1, nombre, items } });
+    } catch (error) { return errorReply(reply, error); }
+  });
   app.get('/reportes/afiliacion/historial-movimientos', { preHandler: [requireAuth, requireRole('admin')] }, async (req: any, reply) => {
     try {
       const query = req.query ?? {};
