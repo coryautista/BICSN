@@ -62,6 +62,6 @@ Administrador usa el usuario técnico `DES`, no credenciales por entidad.
   - Coincidencia **exacta** contra `PERSONAL.FULLNAME` (espacios colapsados, mayusculas).
   - Solo filas `ORG_PERSONAL.ACTIVO = 'A'` de la orgánica seleccionada.
   - Lectura con el usuario técnico `DES`; sin escrituras.\n- La búsqueda cubre **todas las orgánicas** (no depende de la entidad seleccionada).
-- Front (`HistorialMovimientosReport`): **el grid carga todas las QNA** con registro de trabajo (`todasQna=1`), no solo la actual. Cada fila tiene el botón **Buscar nombre** que consulta el nombre de ese registro en ORG_PERSONAL (todas las orgánicas), abre un modal con Interno, Empleado, RFC, CURP, Nombre, Orgánica, Sueldo y Estatus, y permite exportar el listado a PDF.
+- Front (`HistorialMovimientosReport`): el grid consulta la **QNA seleccionada en la cabecera** (año/quincena) y muestra sus movimientos. Solo en filas de **ALTA** (`CVE_MOVIMIENTO='AL'`) aparece el botón **Buscar duplicados**, que consulta el **nombre exacto** de ese registro en ORG_PERSONAL (todas las orgánicas), excluyendo el interno de la propia fila, abre un modal con Interno, Empleado, RFC, CURP, Nombre, Orgánica, Sueldo y Estatus, y permite exportar el listado a PDF.
 - Objetivo: detectar altas mal realizadas por lectura incorrecta del RFC comparando el nombre exacto contra el padrón activo.
 - Evidencia Calidad: `RUIZ CORONADO MA. GABRIELA` devuelve el interno 50203 activo en 04/24; un nombre parcial devuelve 0 (coincidencia exacta).
