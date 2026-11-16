@@ -69,7 +69,17 @@ export class CargarNominaAplicacionQnalTxtCommand {
     await this.nominaAplicacionQnalTxtRepo.registrarResultadoFirebird(prepared.sincronizacionId, prepared.intentoUuid, claimToken, execution.outcome, execution.value, execution.error);
     if (execution.outcome !== 'COMMIT_CONFIRMADO') {
       const uncertain = execution.outcome === 'RESULTADO_INCIERTO';
-      throw new NominaTxtSyncError(uncertain ? 'NOMINA_FIREBIRD_RESULTADO_INCIERTO' : 'NOMINA_FIREBIRD_NO_APLICADA', uncertain ? 500 : 503);
+      const causa = execution.error instanceof Error
+        ? `${execution.error.message}${typeof (execution.error as any).code === 'string' ? ` (${(execution.error as any).code})` : ''}`
+        : execution.error
+          ? String(execution.error)
+          : null;
+      const mensaje = causa ? `La carga no se aplicó en Firebird: ${causa}` : undefined;
+      throw new NominaTxtSyncError(
+        uncertain ? 'NOMINA_FIREBIRD_RESULTADO_INCIERTO' : 'NOMINA_FIREBIRD_NO_APLICADA',
+        uncertain ? 500 : 503,
+        mensaje
+      );
     }
     return this.nominaAplicacionQnalTxtRepo.finalizarSincronizacion(prepared.sincronizacionId, prepared.intentoUuid);
   }
