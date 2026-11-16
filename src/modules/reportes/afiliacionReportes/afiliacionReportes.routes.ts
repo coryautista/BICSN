@@ -260,30 +260,52 @@ export default async function afiliacionReportesRoutes(app: FastifyInstance) {
   app.get('/reportes/afiliacion/organica-personal', { preHandler: [requireAuth, requireRole('admin')] }, async (req: any, reply) => {
     try {
       const query = req.query ?? {};
-      const scope = alcance(req, query.org0, query.org1);
       const nombre = String(query.nombre ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
       if (nombre.length < 3) {
         return reply.code(400).send({ ok: false, error: { code: 'NOMBRE_REQUERIDO', message: 'Escriba el nombre completo (mínimo 3 caracteres) para buscar en ORG_PERSONAL.' } });
       }
       const items = await runWithTechnicalFirebird(() => executeTechnicalQuery(
-        "SELECT FIRST 100 P.INTERNO, TRIM(P.CURP) AS CURP, TRIM(P.RFC) AS RFC, TRIM(P.NOEMPLEADO) AS NOEMPLEADO, P.FULLNAME, TRIM(O.CLAVE_ORGANICA_1) AS ORG1, TRIM(O.CLAVE_ORGANICA_2) AS ORG2, TRIM(O.CLAVE_ORGANICA_3) AS ORG3, TRIM(O.ACTIVO) AS ACTIVO, O.SUELDO FROM PERSONAL P JOIN ORG_PERSONAL O ON O.INTERNO = P.INTERNO WHERE UPPER(TRIM(P.FULLNAME)) = ? AND O.CLAVE_ORGANICA_0 = ? AND O.CLAVE_ORGANICA_1 = ? AND TRIM(O.ACTIVO) = 'A' ORDER BY P.INTERNO",
-        [nombre, scope.org0, scope.org1],
+        "SELECT FIRST 100 P.INTERNO, TRIM(P.CURP) AS CURP, TRIM(P.RFC) AS RFC, TRIM(P.NOEMPLEADO) AS NOEMPLEADO, P.FULLNAME, TRIM(O.CLAVE_ORGANICA_0) AS ORG0, TRIM(O.CLAVE_ORGANICA_1) AS ORG1, TRIM(O.CLAVE_ORGANICA_2) AS ORG2, TRIM(O.CLAVE_ORGANICA_3) AS ORG3, TRIM(O.ACTIVO) AS ACTIVO, O.SUELDO FROM PERSONAL P JOIN ORG_PERSONAL O ON O.INTERNO = P.INTERNO WHERE UPPER(TRIM(P.FULLNAME)) = ? AND TRIM(O.ACTIVO) = 'A' ORDER BY P.INTERNO",
+        [nombre],
         30000
       ));
-      return reply.send({ ok: true, data: { org0: scope.org0, org1: scope.org1, nombre, items } });
+      return reply.send({ ok: true, data: { nombre, items } });
     } catch (error) { return errorReply(reply, error); }
   });
   app.get('/reportes/afiliacion/historial-movimientos', { preHandler: [requireAuth, requireRole('admin')] }, async (req: any, reply) => {
     try {
       const query = req.query ?? {};
       const scope = alcance(req, query.org0, query.org1);
-      const periodo = validarPeriodo(query.periodo);
       const page = Math.max(1, Number(query.page ?? 1));
       const pageSize = Math.min(500, Math.max(1, Number(query.pageSize ?? 100)));
       const buscar = typeof query.buscar === 'string' ? query.buscar.trim() : undefined;
+      const todasQna = String(query.todasQna ?? '1') !== '0';
       const getHistorial = req.diScope.resolve('getHistorialMovimientosQuincenaFirebirdQuery') as GetHistorialMovimientosQuincenaFirebirdQuery;
-      const resultado = await runWithTechnicalFirebird(() => getHistorial.execute({ org0: scope.org0, org1: scope.org1, periodo, buscar, page, pageSize }));
-      return reply.send({ ok: true, data: { org0: scope.org0, org1: scope.org1, periodo, buscar: buscar ?? null, ...resultado } });
+
+      if (!todasQna) {
+        const periodo = validarPeriodo(query.periodo);
+        const resultado = await runWithTechnicalFirebird(() => getHistorial.execute({ org0: scope.org0, org1: scope.org1, periodo, buscar, page, pageSize }));
+        return reply.send({ ok: true, data: { org0: scope.org0, org1: scope.org1, periodo, todasQna: false, buscar: buscar ?? null, ...resultado } });
+      }
+
+      const periodos = await periodosDeBitacora(scope.org0, scope.org1);
+      const acumulados: unknown[] = [];
+      const periodosConsultados: string[] = [];
+      await runWithTechnicalFirebird(async () => {
+        for (const item of periodos.slice(0, 24)) {
+          try {
+            const resultado = await getHistorial.execute({ org0: scope.org0, org1: scope.org1, periodo: item.periodo, buscar, page: 1, pageSize: 500 });
+            acumulados.push(...(resultado.items ?? []));
+            periodosConsultados.push(item.periodo);
+          } catch {
+            // Un periodo sin datos no debe romper la busqueda global.
+          }
+        }
+      });
+      const total = acumulados.length;
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      const inicio = (page - 1) * pageSize;
+      const items = acumulados.slice(inicio, inicio + pageSize);
+      return reply.send({ ok: true, data: { org0: scope.org0, org1: scope.org1, periodo: null, todasQna: true, periodos: periodosConsultados, buscar: buscar ?? null, items, meta: { page, pageSize, total, totalPages } } });
     } catch (error) { return errorReply(reply, error); }
-  });
-}
+  });}
