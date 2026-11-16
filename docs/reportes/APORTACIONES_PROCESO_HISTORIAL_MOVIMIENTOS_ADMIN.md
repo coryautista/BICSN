@@ -56,3 +56,12 @@ Administrador usa el usuario técnico `DES`, no credenciales por entidad.
 ## Pendiente
 
 - Publicación en Producción (backend con destino `AFILIADOS` y Admin) previa autorización.
+## Busqueda de nombre exacto en ORG_PERSONAL (quincenas en proceso)
+
+- Endpoint `GET /v1/reportes/afiliacion/organica-personal?org0&org1&nombre`.
+  - Coincidencia **exacta** contra `PERSONAL.FULLNAME` (espacios colapsados, mayusculas).
+  - Solo filas `ORG_PERSONAL.ACTIVO = 'A'` de la orgánica seleccionada.
+  - Lectura con el usuario técnico `DES`; sin escrituras.
+- Front (`HistorialMovimientosReport`): el botón **Buscar en ORG_PERSONAL** aparece **solo si la quincena está EN PROCESO**; usa el texto del campo Buscar como nombre exacto, abre un modal con Interno, Empleado, RFC, CURP, Nombre, Orgánica, Sueldo y Estatus, y permite exportar el listado a PDF.
+- Objetivo: detectar altas mal realizadas por lectura incorrecta del RFC comparando el nombre exacto contra el padrón activo.
+- Evidencia Calidad: `RUIZ CORONADO MA. GABRIELA` devuelve el interno 50203 activo en 04/24; un nombre parcial devuelve 0 (coincidencia exacta).
