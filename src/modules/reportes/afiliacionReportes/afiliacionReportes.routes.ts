@@ -3,6 +3,8 @@ import { requireAuth, requireRole } from '../../auth/auth.middleware.js';
 import { resolveOrganicaScope, OrganicaScopePolicyError } from '../../auth/domain/policies/OrganicaScopePolicy.js';
 import { executeTechnicalQuery, runWithTechnicalFirebird } from '../../../db/firebird.js';
 import { normalizeClaveOrganica } from '../../../utils/organica.js';
+import { getPool, sql } from '../../../db/mssql.js';
+import { AplicacionQuincenalRepository } from '../../aplicacionQuincenal/infrastructure/persistence/AplicacionQuincenalRepository.js';
 import { GetAportacionesIndividualesQuery } from '../../aportacionesFondos/application/queries/GetAportacionesIndividualesQuery.js';
 import { GetAguinaldoQuery } from '../../aportacionesFondos/application/queries/GetAguinaldoQuery.js';
 import { GetPensionNominaTransitorioQuery } from '../../aportacionesFondos/application/queries/GetPensionNominaTransitorioQuery.js';
@@ -12,8 +14,6 @@ import { GetPrestamosMedianoPlazoQuery } from '../../aportacionesFondos/applicat
 import { GetPrestamosHipotecariosQuery } from '../../aportacionesFondos/application/queries/GetPrestamosHipotecariosQuery.js';
 import { GetHistorialMovimientosQuincenaFirebirdQuery } from '../../afiliado/application/queries/GetHistorialMovimientosQuincenaFirebirdQuery.js';
 import { GetOrganica1ChildrenQuery } from '../../organicaCascade/application/queries/GetOrganica1ChildrenQuery.js';
-import { getPool, sql } from '../../../db/mssql.js';
-import { AplicacionQuincenalRepository } from '../../aplicacionQuincenal/infrastructure/persistence/AplicacionQuincenalRepository.js';
 
 /**
  * Reportes administrativos de afiliacion.
@@ -25,6 +25,7 @@ const ORG3_DEFAULT = '01';
 const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 
 interface AlcanceReporte { org0: string; org1: string }
+type PeriodoBitacora = { periodo: string; anio: number; quincena: number; accion: string | null };
 
 function normalizarOrg(value: unknown): string | null {
   const normalized = normalizeClaveOrganica(value as any);
@@ -52,22 +53,41 @@ function etiquetaPeriodo(anio: number, quincena: number): string {
   return `${String(quincena).padStart(2, '0')}${String(anio).slice(-2)} · ${quincena % 2 === 1 ? '1a.' : '2a.'} quincena de ${mes} ${anio}`;
 }
 
-function opcionesDesdeQna(qnaRaw: string | null): { periodo: string; anio: number; quincena: number; etiqueta: string }[] {
-  const qna = qnaRaw && /^\d{4}$/.test(qnaRaw) ? qnaRaw : null;
-  const hoy = new Date();
-  let quincena = (hoy.getMonth() + 1 - 1) * 2 + (hoy.getDate() <= 15 ? 1 : 2);
-  let anio = hoy.getFullYear();
-  if (qna) { quincena = Number(qna.slice(0, 2)); anio = 2000 + Number(qna.slice(2)); }
-  const opciones = [];
-  let q = quincena;
-  let a = anio;
-  for (let i = 0; i < 25; i += 1) {
-    const periodo = `${String(q).padStart(2, '0')}${String(a).slice(-2)}`;
-    opciones.push({ periodo, anio: a, quincena: q, etiqueta: etiquetaPeriodo(a, q) });
-    q -= 1;
-    if (q === 0) { q = 24; a -= 1; }
-  }
-  return opciones;
+function opcionesDesdeBitacora(periodos: PeriodoBitacora[]) {
+  return periodos.slice(0, 25).map((item) => ({
+    periodo: item.periodo,
+    anio: item.anio,
+    quincena: item.quincena,
+    etiqueta: etiquetaPeriodo(item.anio, item.quincena),
+    estado: item.accion === 'TERMINADO' ? 'APLICADA' : 'EN_PROCESO'
+  }));
+}
+
+async function periodosDeBitacora(org0: string, org1: string): Promise<PeriodoBitacora[]> {
+  const pool = await getPool();
+  const result = await pool.request()
+    .input('org0', sql.Char(2), org0)
+    .input('org1', sql.Char(2), org1)
+    .query(`
+      SELECT Quincena, Anio, Accion
+      FROM (
+        SELECT Quincena, Anio, Accion,
+               ROW_NUMBER() OVER (PARTITION BY Anio, Quincena ORDER BY CreatedAt DESC) AS rn
+        FROM afec.BitacoraAfectacionOrg
+        WHERE Entidad = 'AFILIADOS' AND Org0 = @org0 AND Org1 = @org1
+      ) AS t
+      WHERE rn = 1
+      ORDER BY Anio DESC, Quincena DESC;`);
+  return (result.recordset ?? []).map((row: any) => {
+    const anio = Number(row.Anio);
+    const quincena = Number(row.Quincena);
+    return {
+      periodo: `${String(quincena).padStart(2, '0')}${String(anio).slice(-2)}`,
+      anio,
+      quincena,
+      accion: row.Accion == null ? null : String(row.Accion).trim().toUpperCase()
+    };
+  });
 }
 
 function errorReply(reply: any, error: any) {
@@ -77,6 +97,9 @@ function errorReply(reply: any, error: any) {
   if (error?.message === 'PERIODO_INVALIDO') {
     return reply.code(400).send({ ok: false, error: { code: 'PERIODO_INVALIDO', message: 'El periodo debe tener formato QQAA con quincena 01-24.' } });
   }
+  if (error?.message === 'PERIODO_NO_DISPONIBLE') {
+    return reply.code(400).send({ ok: false, error: { code: 'PERIODO_NO_DISPONIBLE', message: 'La quincena seleccionada no tiene registro de trabajo para esta entidad.' } });
+  }
   return reply.code(500).send({ ok: false, error: { code: 'REPORTE_ADMIN_ERROR', message: error?.message ? String(error.message) : 'Error al consultar el reporte.' } });
 }
 
@@ -85,6 +108,7 @@ export default async function afiliacionReportesRoutes(app: FastifyInstance) {
     try {
       const query = req.query ?? {};
       const scope = alcance(req, query.org0, query.org1);
+      const periodos = await periodosDeBitacora(scope.org0, scope.org1);
       const resultado = await runWithTechnicalFirebird(async () => {
         const qnaRows = await executeTechnicalQuery(
           'SELECT QUINCENA, FECHA FROM AP_G_APLICADO_TIPO(?,?,?,?)',
@@ -102,7 +126,8 @@ export default async function afiliacionReportesRoutes(app: FastifyInstance) {
           org3: ORG3_DEFAULT,
           entidad: entidad?.descripcion ?? scope.org1,
           qnaVigente: quincenaRaw,
-          opciones: opcionesDesdeQna(quincenaRaw)
+          periodoDisponible: periodos[0]?.periodo ?? null,
+          opciones: opcionesDesdeBitacora(periodos)
         };
       });
       return reply.send({ ok: true, data: resultado });
@@ -114,23 +139,18 @@ export default async function afiliacionReportesRoutes(app: FastifyInstance) {
       const query = req.query ?? {};
       const scope = alcance(req, query.org0, query.org1);
       const periodo = validarPeriodo(query.periodo);
-      const usarDias = String(query.usarDiasLaboradosNomina ?? '') === '1';
+      const usarDias = String(query.usarDiasLaboramosNomina ?? query.usarDiasLaboradosNomina ?? '') === '1';
       const userId = req.user?.sub;
       const quincena = Number(periodo.slice(0, 2));
       const anio = 2000 + Number(periodo.slice(2, 4));
 
-      const pool = await getPool();
-      const bitacora = (await pool.request()
-        .input('org0', sql.Char(2), scope.org0)
-        .input('org1', sql.Char(2), scope.org1)
-        .input('quincena', sql.Int, quincena)
-        .input('anio', sql.Int, anio)
-        .query("SELECT TOP 1 Accion, Resultado FROM afec.BitacoraAfectacionOrg WHERE Entidad='AFILIADOS' AND Org0=@org0 AND Org1=@org1 AND Quincena=@quincena AND Anio=@anio ORDER BY CreatedAt DESC;")).recordset[0];
-      const accion = bitacora?.Accion == null ? null : String(bitacora.Accion).trim().toUpperCase();
-      const resultado = bitacora?.Resultado == null ? null : String(bitacora.Resultado).trim().toUpperCase();
-      const lineaPagoPendiente = accion === 'APLICAR' && resultado === 'PENDIENTE';
-      const usarHistorico = accion === 'TERMINADO' || lineaPagoPendiente;
+      const periodos = await periodosDeBitacora(scope.org0, scope.org1);
+      const registro = periodos.find((item) => item.periodo === periodo);
+      if (!registro) throw new Error('PERIODO_NO_DISPONIBLE');
 
+      const accion = registro.accion;
+      const resultado = null;
+      const usarHistorico = accion === 'TERMINADO';
       const conceptos: Record<string, unknown> = {};
       const errores: { tipo: string; message: string }[] = [];
       const redondear = (valor: number) => Math.round((valor + Number.EPSILON) * 100) / 100;
@@ -157,60 +177,86 @@ export default async function afiliacionReportesRoutes(app: FastifyInstance) {
         total_a2: redondear(rows.reduce((suma: number, row: any) => suma + Number(row.cantidad ?? row.total ?? 0), 0)),
         fuente_datos: 'HISTORICO_SQL'
       });
+      let fuente: 'HISTORICO_SQL' | 'CALCULO_VIVO' = usarHistorico ? 'HISTORICO_SQL' : 'CALCULO_VIVO';
+      let nota: string | null = null;
+
+      const cargarVivo = async () => {
+        fuente = 'CALCULO_VIVO';
+        const ejecutar = async (tipo: string, fn: () => Promise<unknown>, tolerante = false) => {
+          try { conceptos[tipo] = await fn(); } catch (error: any) {
+            errores.push({ tipo, message: error?.message ? String(error.message) : String(error) });
+            if (!tolerante) conceptos[tipo] = null;
+          }
+        };
+        const individual = req.diScope.resolve('getAportacionesIndividualesQuery') as GetAportacionesIndividualesQuery;
+        const aguinaldo = req.diScope.resolve('getAguinaldoQuery') as GetAguinaldoQuery;
+        const transitorio = req.diScope.resolve('getPensionNominaTransitorioQuery') as GetPensionNominaTransitorioQuery;
+        const guarderias = req.diScope.resolve('getAportacionGuarderiasQuery') as GetAportacionGuarderiasQuery;
+        const corto = req.diScope.resolve('getPrestamosQuery') as GetPrestamosQuery;
+        const mediano = req.diScope.resolve('getPrestamosMedianoPlazoQuery') as GetPrestamosMedianoPlazoQuery;
+        const hipotecarios = req.diScope.resolve('getPrestamosHipotecariosQuery') as GetPrestamosHipotecariosQuery;
+
+        for (const tipo of ['ahorro', 'vivienda', 'prestaciones', 'cair'] as const) {
+          await ejecutar(tipo, () => individual.execute(tipo, scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo));
+        }
+        await ejecutar('transitorio', () => transitorio.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo), true);
+        await ejecutar('guarderias', () => guarderias.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo));
+        await ejecutar('aguinaldo', () => aguinaldo.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo));
+        await ejecutar('pcp', () => corto.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, periodo));
+        await ejecutar('pmp', () => mediano.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, periodo));
+        await ejecutar('hipotecarios', () => hipotecarios.execute(scope.org0, scope.org1, false, false, scope.org0, scope.org1, userId, periodo));
+      };
 
       await runWithTechnicalFirebird(async () => {
         if (usarHistorico) {
           const repo = req.diScope.resolve('aplicacionQuincenalRepo') as AplicacionQuincenalRepository;
+          let historicosVacios = true;
           try {
             const historico = await repo.obtenerHistoricoAportaciones(scope.org0, scope.org1, quincena, anio);
-            conceptos.ahorro = mapFondos(historico.ahorro ?? []);
-            conceptos.vivienda = mapFondos(historico.vivienda ?? []);
-            conceptos.prestaciones = mapFondos(historico.prestaciones ?? []);
-            conceptos.cair = mapFondos(historico.cair ?? []);
-            conceptos.transitorio = mapFondos(historico.transitorio ?? []);
-            conceptos.guarderias = mapFondos(historico.guarderias ?? []);
-            conceptos.aguinaldo = mapFondos(historico.aguinaldo ?? []);
+            const grupos: [string, any[]][] = [
+              ['ahorro', historico.ahorro ?? []],
+              ['vivienda', historico.vivienda ?? []],
+              ['prestaciones', historico.prestaciones ?? []],
+              ['cair', historico.cair ?? []],
+              ['transitorio', historico.transitorio ?? []],
+              ['guarderias', historico.guarderias ?? []],
+              ['aguinaldo', historico.aguinaldo ?? []]
+            ];
+            for (const [tipo, filas] of grupos) {
+              conceptos[tipo] = mapFondos(filas);
+              if (filas.length > 0) historicosVacios = false;
+            }
           } catch (error: any) {
             errores.push({ tipo: 'historico-aportaciones', message: error?.message ? String(error.message) : String(error) });
           }
           try {
             const historicoRetenciones = await repo.obtenerHistoricoRetenciones(scope.org0, scope.org1, quincena, anio);
-            conceptos.pcp = mapPrestamos(historicoRetenciones.prestamosCortoPlazo ?? []);
-            conceptos.pmp = mapPrestamos(historicoRetenciones.prestamosMedianoPlazo ?? []);
-            conceptos.hipotecarios = mapPrestamos(historicoRetenciones.prestamosHipotecarios ?? []);
+            const grupos: [string, any[]][] = [
+              ['pcp', historicoRetenciones.prestamosCortoPlazo ?? []],
+              ['pmp', historicoRetenciones.prestamosMedianoPlazo ?? []],
+              ['hipotecarios', historicoRetenciones.prestamosHipotecarios ?? []]
+            ];
+            for (const [tipo, filas] of grupos) {
+              conceptos[tipo] = mapPrestamos(filas);
+              if (filas.length > 0) historicosVacios = false;
+            }
           } catch (error: any) {
             errores.push({ tipo: 'historico-retenciones', message: error?.message ? String(error.message) : String(error) });
           }
-        } else {
-          const ejecutar = async (tipo: string, fn: () => Promise<unknown>, tolerante = false) => {
-            try { conceptos[tipo] = await fn(); } catch (error: any) {
-              errores.push({ tipo, message: error?.message ? String(error.message) : String(error) });
-              if (!tolerante) conceptos[tipo] = null;
-            }
-          };
-          const individual = req.diScope.resolve('getAportacionesIndividualesQuery') as GetAportacionesIndividualesQuery;
-          const aguinaldo = req.diScope.resolve('getAguinaldoQuery') as GetAguinaldoQuery;
-          const transitorio = req.diScope.resolve('getPensionNominaTransitorioQuery') as GetPensionNominaTransitorioQuery;
-          const guarderias = req.diScope.resolve('getAportacionGuarderiasQuery') as GetAportacionGuarderiasQuery;
-          const corto = req.diScope.resolve('getPrestamosQuery') as GetPrestamosQuery;
-          const mediano = req.diScope.resolve('getPrestamosMedianoPlazoQuery') as GetPrestamosMedianoPlazoQuery;
-          const hipotecarios = req.diScope.resolve('getPrestamosHipotecariosQuery') as GetPrestamosHipotecariosQuery;
-
-          for (const tipo of ['ahorro', 'vivienda', 'prestaciones', 'cair'] as const) {
-            await ejecutar(tipo, () => individual.execute(tipo, scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo));
+          if (historicosVacios) {
+            nota = 'HISTORICO_NO_GENERADO';
+            await cargarVivo();
           }
-          await ejecutar('transitorio', () => transitorio.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo), true);
-          await ejecutar('guarderias', () => guarderias.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo));
-          await ejecutar('aguinaldo', () => aguinaldo.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, usarDias, periodo));
-          await ejecutar('pcp', () => corto.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, periodo));
-          await ejecutar('pmp', () => mediano.execute(scope.org0, scope.org1, false, scope.org0, scope.org1, userId, periodo));
-          await ejecutar('hipotecarios', () => hipotecarios.execute(scope.org0, scope.org1, false, false, scope.org0, scope.org1, userId, periodo));
+        } else {
+          await cargarVivo();
         }
       });
 
-      return reply.send({ ok: true, data: { org0: scope.org0, org1: scope.org1, org2: ORG2_DEFAULT, org3: ORG3_DEFAULT, periodo, usarDiasLaboradosNomina: usarDias, aplicado: usarHistorico, accion, resultado, fuente: usarHistorico ? 'HISTORICO_SQL' : 'CALCULO_VIVO', conceptos, errores } });
+      const aplicado = usarHistorico && fuente === 'HISTORICO_SQL';
+      return reply.send({ ok: true, data: { org0: scope.org0, org1: scope.org1, org2: ORG2_DEFAULT, org3: ORG3_DEFAULT, periodo, usarDiasLaboradosNomina: usarDias, aplicado, accion, resultado, fuente, nota, conceptos, errores } });
     } catch (error) { return errorReply(reply, error); }
   });
+
   app.get('/reportes/afiliacion/historial-movimientos', { preHandler: [requireAuth, requireRole('admin')] }, async (req: any, reply) => {
     try {
       const query = req.query ?? {};
