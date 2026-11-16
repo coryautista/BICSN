@@ -37,11 +37,16 @@ async function run(
       assert.equal(e.code, outcome === 'RESULTADO_INCIERTO' ? 'NOMINA_FIREBIRD_RESULTADO_INCIERTO' : 'NOMINA_FIREBIRD_NO_APLICADA');
       assert.equal(e.statusCode, outcome === 'RESULTADO_INCIERTO' ? 500 : 503);
       if (error) {
-        assert.match(e.message, /La carga no se aplicó en Firebird:/);
-        assert.ok(e.message.includes(error.message), 'el mensaje debe incluir el detalle original');
-        assert.ok(e.message.includes((error as SyncFallo).code), 'el mensaje debe incluir el codigo original');
+        assert.ok(!/firebird/i.test(e.message), 'el mensaje no debe mencionar Firebird');
+        if (error.message === (error as SyncFallo).code) {
+          assert.equal(e.message, 'No se pudo aplicar la carga de nómina.');
+          assert.ok(!e.message.includes((error as SyncFallo).code), 'no debe exponer codigos internos');
+        } else {
+          assert.match(e.message, /No se pudo aplicar la carga de nómina:/);
+          assert.ok(e.message.includes(error.message), 'el mensaje debe incluir el detalle original');
+        }
       } else {
-        assert.equal(e.message, e.code);
+        assert.equal(e.message, 'No se pudo aplicar la carga de nómina.');
       }
       return true;
     });
@@ -51,6 +56,7 @@ async function run(
 
 assert.deepEqual(await run('COMMIT_CONFIRMADO'),['preparar','claim','outcome:COMMIT_CONFIRMADO','finalizar']);
 assert.deepEqual(await run('ROLLBACK_CONFIRMADO'),['preparar','claim','outcome:ROLLBACK_CONFIRMADO']);
-await run('ROLLBACK_CONFIRMADO', new SyncFallo('NOMINA_FIREBIRD_PERSONAL_INCOMPLETO', 'Línea 161: PERSONAL + ORG_PERSONAL no proporciona INTERNO y PLAZAORIGEN válidos.'));
+await run('ROLLBACK_CONFIRMADO', new SyncFallo('NOMINA_FIREBIRD_PERSONAL_INCOMPLETO', 'Línea 161: la persona no está completa en el catálogo de personal (falta número de empleado o plaza).'));
 await run('RESULTADO_INCIERTO', new SyncFallo('NOMINA_FIREBIRD_RESULTADO_INCIERTO', 'Commiteo incierto'));
+await run('ROLLBACK_CONFIRMADO', new SyncFallo('NOMINA_FIREBIRD_SIN_DETALLES', 'NOMINA_FIREBIRD_SIN_DETALLES'));
 console.log('NOMINA_UPLOAD_SYNC_COMMAND_OK');

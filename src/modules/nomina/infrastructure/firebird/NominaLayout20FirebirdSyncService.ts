@@ -44,7 +44,7 @@ export class NominaLayout20FirebirdSyncService {
 
   async sincronizar(input: NominaLayout20FirebirdSyncInput): Promise<FirebirdTransactionExecution<NominaLayout20FirebirdSyncEvidence>> {
     if (['01', '02'].includes(input.scope.organica0)) {
-      throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_ORGANICA_NO_CERTIFICADA', 'ORG0 01/02 no está soportada: ORGANICA no está certificada.');
+      throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_ORGANICA_NO_CERTIFICADA', 'El tipo de entidad 01/02 no está habilitado para la carga de nómina.');
     }
     if (input.registros.length === 0) throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_SIN_DETALLES');
 
@@ -57,7 +57,7 @@ export class NominaLayout20FirebirdSyncService {
 
   async corregirPendientesEnSitio(input: NominaLayout20FirebirdSyncInput): Promise<FirebirdTransactionExecution<NominaLayout20FirebirdSyncEvidence>> {
     if (['01', '02'].includes(input.scope.organica0)) {
-      throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_ORGANICA_NO_CERTIFICADA', 'ORG0 01/02 no está soportada: ORGANICA no está certificada.');
+      throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_ORGANICA_NO_CERTIFICADA', 'El tipo de entidad 01/02 no está habilitado para la carga de nómina.');
     }
     if (input.registros.length === 0) throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_SIN_DETALLES');
     const lote = parseLote(input.registros);
@@ -71,7 +71,7 @@ export class NominaLayout20FirebirdSyncService {
     const scope = [lote.periodo, input.scope.organica0, input.scope.organica1];
     const applied = await tx.query("SELECT COUNT(*) AS TOTAL FROM AP_D_ORIGEN_TODOS WHERE QNA = ? AND ORG0 = ? AND ORG1 = ? AND STATUS = 'A'", scope);
     if (number(applied[0], 'TOTAL') !== 0) {
-      throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_SCOPE_APLICADO', 'La quincena ya fue aplicada (STATUS A); no se puede recargar el TXT.');
+      throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_SCOPE_APLICADO', 'La quincena ya fue aplicada; no se puede recargar el archivo TXT.');
     }
     const detailPrecheck = await tx.query('SELECT COUNT(*) AS TOTAL FROM AP_D_ORIGEN_TODOS WHERE QNA = ? AND ORG0 = ? AND ORG1 = ?', scope);
     const summaryPrecheck = await tx.query('SELECT COUNT(*) AS TOTAL FROM AP_D_ORIGEN_RESUMEN WHERE PERIODO = ? AND ORG0 = ? AND ORG1 = ?', scope);
@@ -206,17 +206,17 @@ async function identifyPersonal(
   `, [row.rfc.trim().toUpperCase(), scope.organica0, scope.organica1, scope.organica2, scope.organica3]);
 
   if (matches.length === 0) {
-    throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_PERSONAL_NO_IDENTIFICADO', `Línea ${row.numeroLinea}: no existe una coincidencia activa en PERSONAL + ORG_PERSONAL para el scope.`);
+    throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_PERSONAL_NO_IDENTIFICADO', `Línea ${row.numeroLinea}: la persona no existe en el catálogo de personal para esta entidad.`);
   }
   if (matches.length !== 1) {
-    throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_PERSONAL_AMBIGUO', `Línea ${row.numeroLinea}: existe más de una coincidencia activa en PERSONAL + ORG_PERSONAL para el scope.`);
+    throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_PERSONAL_AMBIGUO', `Línea ${row.numeroLinea}: la persona está registrada más de una vez en el catálogo de personal.`);
   }
 
   const match = matches[0];
   const interno = Number(value(match, 'INTERNO'));
   const plazaOrigen = String(value(match, 'PLAZAORIGEN') ?? '').trim();
   if (!Number.isInteger(interno) || interno <= 0 || !plazaOrigen) {
-    throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_PERSONAL_INCOMPLETO', `Línea ${row.numeroLinea}: PERSONAL + ORG_PERSONAL no proporciona INTERNO y PLAZAORIGEN válidos.`);
+    throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_PERSONAL_INCOMPLETO', `Línea ${row.numeroLinea}: la persona no está completa en el catálogo de personal (falta número de empleado o plaza).`);
   }
 
   return {
@@ -253,7 +253,7 @@ async function aggregateSummary(tx: FirebirdTx, input: NominaLayout20FirebirdSyn
   for (const row of pmp) {
     const clase = number(row, 'CLASE');
     const suffix = classes[clase];
-    if (!suffix) throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_PMP_CLASE_INVALIDA', `AP_DN_PMP devolvió la clase no soportada ${clase}.`);
+    if (!suffix) throw new NominaLayout20FirebirdSyncError('NOMINA_FIREBIRD_PMP_CLASE_INVALIDA', `La clase de préstamo ${clase} no está soportada por la carga de nómina.`);
     for (const key of ['N','K','M','S','I']) totals[`PMP_${key === 'N' ? 'N_' : ''}${suffix}${key === 'N' ? '' : `_${key}`}`] = number(row, key);
     totals[`PMP_${suffix}`] = number(row, 'K') + number(row, 'S') + number(row, 'I');
   }

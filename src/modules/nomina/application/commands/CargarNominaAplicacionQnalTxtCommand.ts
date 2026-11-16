@@ -69,12 +69,8 @@ export class CargarNominaAplicacionQnalTxtCommand {
     await this.nominaAplicacionQnalTxtRepo.registrarResultadoFirebird(prepared.sincronizacionId, prepared.intentoUuid, claimToken, execution.outcome, execution.value, execution.error);
     if (execution.outcome !== 'COMMIT_CONFIRMADO') {
       const uncertain = execution.outcome === 'RESULTADO_INCIERTO';
-      const causa = execution.error instanceof Error
-        ? `${execution.error.message}${typeof (execution.error as any).code === 'string' ? ` (${(execution.error as any).code})` : ''}`
-        : execution.error
-          ? String(execution.error)
-          : null;
-      const mensaje = causa ? `La carga no se aplicó en Firebird: ${causa}` : undefined;
+      const causa = execution.error instanceof Error         ? execution.error.message         : execution.error           ? String(execution.error)           : null;
+      const esCodigoInterno = Boolean(causa) && /^[A-Z0-9_]+$/.test(String(causa));       const detalle = causa && !esCodigoInterno ? causa : null;       const mensaje = detalle         ? 'No se pudo aplicar la carga de nómina: ' + detalle         : 'No se pudo aplicar la carga de nómina.';
       throw new NominaTxtSyncError(
         uncertain ? 'NOMINA_FIREBIRD_RESULTADO_INCIERTO' : 'NOMINA_FIREBIRD_NO_APLICADA',
         uncertain ? 500 : 503,
