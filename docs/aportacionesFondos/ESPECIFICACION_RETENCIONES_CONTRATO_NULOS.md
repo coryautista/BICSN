@@ -48,7 +48,7 @@ Front Entidad (`aportaciones-proceso.types.ts`):
 
 - Build backend: OK.
 - Typecheck front Entidad: OK.
-- Validacion de API: pendiente de registrar tras el despliegue en Calidad.
+- Validacion de API en Calidad para 04/B1 (UNITI), sin campos de texto nulos:\n  - Q21 (2126): corto 7 registros, mediano 4, hipotecarios 0.\n  - Q20 (2026): corto 3, mediano 2, hipotecarios 0.\n  - `fecha_c` presente (no nula); `noemple` y `po` normalizados a cadena vacia.\n- Despliegues: backend `BICSN-calidad-20261116T204534Z.tar.gz`; front Entidad `ISS-F-Entidad-calidad-20261116-144905.rar` (contenedor `fisn-next`).
 
 ## Bitacora
 
