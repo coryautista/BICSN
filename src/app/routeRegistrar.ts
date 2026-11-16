@@ -30,6 +30,7 @@ import cairRoutes from '../modules/CAIR/CAIR.routes.js';
 import callesRoutes from '../modules/calles/calles.routes.js';
 import retencionesPorCobrarRoutes from '../modules/retencionesPorCobrar/retencionesPorCobrar.routes.js';
 import aplicacionQuincenalRoutes from '../modules/aplicacionQuincenal/aplicacionQuincenal.routes.js';
+import afiliacionReportesRoutes from '../modules/reportes/afiliacionReportes/afiliacionReportes.routes.js';
 import afiliadosPersonalRoutes from '../modules/afiliadosPersonal/afiliadosPersonal.routes.js';
 import tipoMovimientoRoutes from '../modules/tipoMovimiento/tipoMovimiento.routes.js';
 import afiliadoRoutes from '../modules/afiliado/afiliado.routes.js';
@@ -236,6 +237,11 @@ const ROUTE_CONFIGS: RouteConfig[] = [
     plugin: aplicacionQuincenalRoutes,
     prefix: '/v1',
     options: { group: ROUTE_GROUPS.MODULES }
+  },
+  {
+    plugin: afiliacionReportesRoutes,
+    prefix: '/v1',
+    options: { group: ROUTE_GROUPS.REPORTES }
   },
   {
     plugin: nominaRoutes,

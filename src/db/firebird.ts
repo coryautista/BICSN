@@ -8,6 +8,7 @@
 //
 import { env as config } from "../config/env.js";
 import iconv from "iconv-lite";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createNativeClient, getDefaultLibraryFilename } from "node-firebird-driver-native";
 import type { Attachment, Transaction, TransactionOptions } from "node-firebird-driver";
 import { getFirebirdScopeCredentialLease, invalidateFirebirdScopeCredential, normalizeFirebirdOrg, type RolContexto } from "./firebirdCatalog.js";
@@ -34,6 +35,23 @@ export interface FirebirdScope {
   rolContexto?: RolContexto;
 }
 
+export type FirebirdAccessMode = 'SCOPE' | 'TECHNICAL';
+
+const firebirdAccessMode = new AsyncLocalStorage<FirebirdAccessMode>();
+
+/**
+ * Ejecuta lecturas con las credenciales tecnicas (usuario DES), sin usar las
+ * credenciales de la entidad aunque se reciba un scope {org0, org1}.
+ * Uso exclusivo de rutas administrativas de solo lectura.
+ */
+export function runWithTechnicalFirebird<T>(fn: () => Promise<T>): Promise<T> {
+  return firebirdAccessMode.run('TECHNICAL', fn);
+}
+
+function isTechnicalAccess(): boolean {
+  return firebirdAccessMode.getStore() === 'TECHNICAL';
+}
+
 interface AttachmentEntry {
   attachment: Attachment;
   charsetApplied: boolean;
@@ -49,9 +67,10 @@ function effectiveRolContexto(scope?: FirebirdScope): RolContexto {
 }
 
 function scopeKey(scope?: FirebirdScope): string {
+  const prefix = isTechnicalAccess() ? 'TECH|' : '';
   return scope
-    ? `${normalizeFirebirdOrg(scope.org0)}|${normalizeFirebirdOrg(scope.org1)}|${effectiveRolContexto(scope)}`
-    : DEFAULT_SCOPE_KEY;
+    ? `${prefix}${normalizeFirebirdOrg(scope.org0)}|${normalizeFirebirdOrg(scope.org1)}|${effectiveRolContexto(scope)}`
+    : `${prefix}${DEFAULT_SCOPE_KEY}`;
 }
 
 function credentialRejected(message: string): boolean {
@@ -65,7 +84,7 @@ async function connectOptionsFor(scope?: FirebirdScope): Promise<{
   options: Record<string, unknown>;
   credentialExpiresAt: number;
 }> {
-  if (scope) {
+  if (scope && !isTechnicalAccess()) {
     const { credential, expiresAt } = await getFirebirdScopeCredentialLease(scope.org0, scope.org1, effectiveRolContexto(scope));
     const options: any = { username: credential.user, password: credential.password };
     if (credential.role) options.role = credential.role;

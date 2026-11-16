@@ -1,0 +1,55 @@
+# Reportes administrativos de afiliacion por organica (2026-11-13)
+
+## Objetivo
+
+Agregar a Administrador dos reportes de **solo lectura** con selector de orgánica,
+basados en las pantallas de Entidad `dependencia/aportaciones-proceso` y
+`dependencia/historial/movimientos`, **sin** sincronización de periodo, aplicación de
+QNA, orquestación, seguimiento ni líneas de captura.
+
+Ubicación: `bitacora/SeccionMedia/Afiliacion/Reportes` (dos opciones nuevas).
+
+## Acceso tecnico Firebird (DES)
+
+Administrador usa el usuario técnico `DES`, no credenciales por entidad.
+
+- `src/db/firebird.ts`: `runWithTechnicalFirebird(fn)` (AsyncLocalStorage).
+  - En modo técnico `connectOptionsFor` usa `config.firebird.user/role`.
+  - `scopeKey` agrega prefijo `TECH|` para no mezclar conexiones.
+  - Solo las rutas nuevas de reporte habilitan el modo; los flujos de Entidad no cambian.
+- Las rutas exigen `requireAuth + requireRole('admin')`.
+
+## Endpoints (solo lectura)
+
+| GET | Descripción |
+|---|---|
+| `/v1/reportes/afiliacion/contexto` | Entidad, `qnaVigente` (AP_G_APLICADO_TIPO) y opciones de periodo |
+| `/v1/reportes/afiliacion/aportaciones-proceso` | 7 aportaciones + 3 retenciones, resúmenes oficiales y detalles |
+| `/v1/reportes/afiliacion/historial-movimientos` | Historial por periodo/búsqueda/página (`HISTORIAL_MOVIMIENTOS_QUIN_IND`) |
+
+- Orgánica 2 y 3 fijas en `01/01`.
+- `periodo` QQAA explícito; el repositorio usa histórico cerrado si existe y, si no,
+  cálculo vivo (mismo comportamiento que Entidad).
+- No se invoca `/aplicaciones-qna/sincronizar-periodo-trabajo` ni ninguna operación de escritura.
+
+## Front Administrador
+
+- `ReportesAfiliacion.tsx`: opciones *Aportaciones en proceso* e *Historial de movimientos*.
+- Componentes nuevos con su propio selector de periodo (desde `contexto`).
+- PDF en ambos reportes:
+  - Aportaciones: resumen con totales y conceptos.
+  - Historial: **todas las páginas del filtro** (pageSize 500), con encabezado de entidad,
+    orgánica, periodo y búsqueda.
+- `exportar-html-pdf.ts`: exportación paginada con jsPDF + html2canvas (no usa la utilidad
+  previa con `forEach` sin `await`).
+
+## Validacion
+
+- Backend `npm run build`; Admin `typecheck`, `eslint` y `build`.
+- En Calidad: contexto/aportaciones/historial 200 con un usuario admin; se probo una
+  entidad **sin credencial Firebird** para confirmar el uso de la conexión técnica.
+- Regresión: Póliza y Revisión por Afiliado intactos; no se modifican menús de BD.
+
+## Pendiente
+
+- Publicación en Producción (backend con destino `AFILIADOS` y Admin) previa autorización.
