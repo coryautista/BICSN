@@ -91,7 +91,8 @@ async function connectOptionsFor(scope?: FirebirdScope): Promise<{
     return { options, credentialExpiresAt: expiresAt };
   }
   const options: any = { username: config.firebird.user, password: config.firebird.password };
-  if (config.firebird.role) options.role = config.firebird.role;
+  const technicalRole = isTechnicalAccess() ? (process.env.FIREBIRD_TECHNICAL_ROLE || 'R_DETERMINA') : config.firebird.role;
+  if (technicalRole) options.role = technicalRole;
   return { options, credentialExpiresAt: Number.POSITIVE_INFINITY };
 }
 
