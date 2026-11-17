@@ -19,6 +19,7 @@ import { validarFechaMovimientoPeriodo } from '../../domain/services/MovimientoF
 import { AsignacionesRepository } from '../../../asignaciones/infrastructure/persistence/AsignacionesRepository.js';
 import { AsignacionesFirebirdService } from '../../../asignaciones/infrastructure/firebird/AsignacionesFirebirdService.js';
 import type { IOrgPersonalRepository } from '../../../orgPersonal/domain/repositories/IOrgPersonalRepository.js';
+import { reintentarUnaVezPkMovimiento } from '../utils/movimientoPkRetry.js';
 
 const logger = pino({
   name: 'createCompleteAfiliadoCommand',
@@ -373,7 +374,7 @@ export class CreateCompleteAfiliadoCommand {
       }
 
       // Insertar Movimiento
-      const movimientoRequest = transaction.request()
+      const insertarMovimiento = () => transaction.request()
         .input('quincenaId', sql.VarChar(30), quincenaId)
         .input('tipoMovimientoId', sql.Int, data.movimiento.tipoMovimientoId)
         .input('afiliadoId', sql.Int, afiliadoId)
@@ -384,9 +385,8 @@ export class CreateCompleteAfiliadoCommand {
         .input('estatus', sql.VarChar(30), data.movimiento.estatus)
         .input('creadoPor', sql.Int, data.movimiento.creadoPor)
         .input('creadoPorUid', sql.UniqueIdentifier, data.movimiento.creadoPorUid)
-        .input('entregaRendimiento', sql.VarChar(2), data.movimiento.entregaRendimiento);
-
-      const movimientoResult = await movimientoRequest.query(`
+        .input('entregaRendimiento', sql.VarChar(2), data.movimiento.entregaRendimiento)
+        .query(`
         INSERT INTO afi.Movimiento (
           quincenaId, tipoMovimientoId, afiliadoId, fecha, fechaMovimiento,
           observaciones, folio, estatus, creadoPor, creadoPorUid, entregaRendimiento
@@ -398,6 +398,11 @@ export class CreateCompleteAfiliadoCommand {
         )
       `);
 
+      // Reintento unico si la secuencia afi.seq_afi_Movimiento_id esta rezagada
+      // (PK duplicada). El intento fallido ya consume el valor de la secuencia.
+      const movimientoResult = await reintentarUnaVezPkMovimiento(insertarMovimiento, (error) => {
+        logger.warn({ ...logContext, afiliadoId }, `PK_Movimiento duplicada al insertar movimiento, reintentando: ${(error as Error)?.message}`);
+      });
       const movimientoRow = movimientoResult.recordset[0];
 
       await syncMovimientoNominaDiasLaborados({
