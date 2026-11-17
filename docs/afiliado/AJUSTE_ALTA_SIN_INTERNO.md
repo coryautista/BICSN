@@ -83,3 +83,33 @@ Sin cambios de front ni de esquema.
 - Dedupe por CURP evita altas repetidas cuando no hay interno.
 - Rollback de código: redesplegar `BICSN-produccion-20261110T200208Z.tar.gz`; no hay datos
   que revertir (pruebas con ROLLBACK).
+
+## Sintoma posterior: alta exitosa con mensaje de error en el front (Calidad 2026-11-17)
+
+Log del backend:
+
+```
+afiliadoId: 415, afiliadoOrgId: 365, movimientoId: 71
+"Creacion completa de afiliado finalizada exitosamente"
+```
+
+El alta **si se registro**, pero el front Entidad mostro "Error al completar registro:
+Error de conexion o solicitud invalida". Causa: `afiliados-alta.api.ts` parsea la
+respuesta 201 con Zod y `AfiliadoSchema.interno` / `AfiliadoOrgSchema.interno` exigian
+`number`, mientras el backend devuelve `interno: null` en alta sin interno. El parse
+fallaba y el `catch` mostraba el mensaje generico aunque el HTTP 201 fuera exitoso.
+
+Fix (front Entidad, desplegado solo en Calidad):
+
+- `src/entities/plantilla-afiliados/afiliados-alta.type.ts`: `interno` nullable en
+  `AfiliadoSchema` y `AfiliadoOrgSchema`.
+- `src/services/plantilla-afiliados/afiliado-alta.api.ts`: el error de parseo ahora
+  incluye el detalle de `zod.issues` (`Respuesta de API con formato inesperado: <campo>`)
+  para diagnostico futuro.
+
+Commit front: `4a99198`. Verificacion: `tsc --noEmit` y `eslint` sin errores;
+`curl http://127.0.0.1:3000/` = 200 en el contenedor `fisn-next` de Calidad.
+
+Efecto colateral del diagnostico: los reintentos del usuario duplicaron cargas de
+expediente para la misma CURP (archivos 40366-40371). No afectan el alta y quedan
+pendientes de depuracion si se desea.
