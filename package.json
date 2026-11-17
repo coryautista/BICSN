@@ -102,6 +102,7 @@
     "test:movimiento:fechas": "tsx scripts/test-movimiento-fechas.ts",
     "test:afiliado:movimiento-pk-retry": "tsx scripts/test-afiliado-movimiento-pk-retry.ts",
     "test:qna:organicas-alfanumericas": "tsx scripts/test-qna-organicas-alfanumericas.ts",
+    "test:afiliado:bdisspea:organicas": "tsx scripts/test-afiliado-bdisspea-organicas.ts",
     "verify:qna:captura:alfanumerica": "tsx scripts/verify-qna-captura-calidad-alfanumerica.ts",
     "audit:afi:secuencias": "tsx scripts/auditar-secuencias-afi.ts",
     "test:liquidacion-qna": "tsx scripts/test-liquidacion-qna-contracts.ts",

@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { fail } from '../../../utils/http.js';
+import { DomainError } from '../../../utils/errors.js';
 import { LiquidacionQnaError } from '../domain/errors.js';
 import { OrganicaScopePolicyError } from '../../auth/domain/policies/OrganicaScopePolicy.js';
 import { QnaScopeLockError } from '../../../db/qnaScopeLock.js';
@@ -15,7 +16,7 @@ export function handleLiquidacionQnaError(error: unknown, request: FastifyReques
   if (error instanceof SnapshotCalculoV2AutomaticApprovalError) {
     return reply.code(error.statusCode).send(fail(error.message, error.code));
   }
-  if (error instanceof LiquidacionQnaError) {
+  if (error instanceof LiquidacionQnaError || error instanceof DomainError) {
     return reply.code(error.statusCode).send(fail(error.message, error.code));
   }
   request.log.error({ err: error }, 'Error no controlado en liquidacion QNA');

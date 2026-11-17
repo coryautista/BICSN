@@ -62,3 +62,25 @@ Produccion: pendiente de autorizacion explicita.
 
 - Si la captura de un ambito alfanumerico no devuelve las diez fuentes completas, el
   orquestar fallara con `QNA_CANDIDATO_AUTOMATICO_INCOMPLETO` (tema de datos, no de codigo).
+## Segundo punto de falla: aplicacion BD (AP_P_APLICAR)
+
+Tras corregir la captura QNA, el `orquestar` de IAPEMI respondio 200 pero la aplicacion
+(`POST /v1/afiliado/aplicar-bdisssspea-qna`) devolvio 500 en 26 ms sin ejecutar Firebird.
+
+Causa: `AfiliadoBdiSspeaFirebirdService` validaba org0/org1 con `^\d{2}$` en
+`ejecutarAP_P_APLICAR` (y lo mismo en `ejecutarAP_DN_APLICAR` y `ejecutarEBI2_RECIBOS_AP`).
+El throw ocurria antes del `try`, por lo que no habia log de error; el handler respondia 500.
+
+Cambios:
+
+- Helper exportado `normalizarOrganicaEntrada(valor, label)`: trim + mayusculas + pad y valida
+  `^[A-Z0-9]{1,2}$`; invalido -> `BadRequestError` (400). Usado en las tres funciones.
+- `handleLiquidacionQnaError` ahora mapea cualquier `DomainError` (incluye `BadRequestError`)
+  con su `statusCode`, de modo que un parametro invalido responde 400 con mensaje.
+- Schema de `aplicar-bdisssspea-qna`: organicas `^[A-Za-z0-9]{1,2}$`.
+
+Evidencia: `npm run test:afiliado:bdisspea:organicas` -> `AFILIADO_BDISSPEA_ORGANICAS_OK`
+(04/4/A2/` a2 `/B0 validos; ZZZ/A2B/vacio -> 400); `test:qna:organicas-alfanumericas`,
+`test:liquidacion-qna` y `test:liquidacion-qna:capture` en verde; `tsc --noEmit` sin errores.
+Objetos Firebird verificados en `dbQna1426.fdb`: `AP_P_APLICAR`, `AP_DN_APLICAR` y
+`EBI2_RECIBOS_AP` existen (mismos del legacy que opera A2).

@@ -1,3 +1,4 @@
+import { BadRequestError } from '../../../../utils/errors.js';
 import pino from 'pino';
 import {
   executeExecutableProcedure,
@@ -43,6 +44,18 @@ export async function verificarAP_DN_APLICAR(
   }
 }
 
+/**
+ * Normaliza y valida una clave organica para los procedimientos de aplicacion.
+ * Acepta claves alfanumericas (04, A2, B0) y produce error controlado 400.
+ */
+export function normalizarOrganicaEntrada(valor: string, label: string): string {
+  const limpio = String(valor ?? '').trim().toUpperCase();
+  if (!limpio || !/^[A-Z0-9]{1,2}$/.test(limpio)) {
+    throw new BadRequestError(`Organica invalida para ${label}: ${valor}`);
+  }
+  return limpio.padStart(2, '0');
+}
+
 export async function ejecutarAP_DN_APLICAR(
   periodo: string,
   org0: string,
@@ -51,18 +64,19 @@ export async function ejecutarAP_DN_APLICAR(
   org3: string,
   tx?: unknown
 ): Promise<void> {
-  for (const [nombre, valor] of Object.entries({ org0, org1, org2, org3 })) {
-    if (!/^\d{2}$/.test(valor)) throw new Error(`Parámetro inválido para ${nombre}: ${valor}`);
-  }
-  if (!/^\d{4}$/.test(periodo)) throw new Error(`Parámetro inválido para periodo: ${periodo}`);
+  const org0n = normalizarOrganicaEntrada(org0, 'org0');
+  const org1n = normalizarOrganicaEntrada(org1, 'org1');
+  const org2n = normalizarOrganicaEntrada(org2, 'org2');
+  const org3n = normalizarOrganicaEntrada(org3, 'org3');
+  if (!/^\d{4}$/.test(periodo)) throw new BadRequestError(`Periodo invalido: ${periodo}`);
 
-  const params = [periodo, org0, org1, org2, org3];
-  const logContext = { operation: 'ejecutarAP_DN_APLICAR', periodo, org0, org1, org2, org3 };
+  const params = [periodo, org0n, org1n, org2n, org3n];
+  const logContext = { operation: 'ejecutarAP_DN_APLICAR', periodo, org0: org0n, org1: org1n, org2: org2n, org3: org3n };
   const startTime = Date.now();
   logger.info(logContext, 'Iniciando ejecución de AP_DN_APLICAR');
   try {
-    if (tx) await executeProcedureInTransaction(tx, 'AP_DN_APLICAR', params, { org0, org1 });
-    else await executeExecutableProcedure('AP_DN_APLICAR', params, { timeoutMs: FIREBIRD_TIMEOUTS.HEAVY_SP, scope: { org0, org1 } });
+    if (tx) await executeProcedureInTransaction(tx, 'AP_DN_APLICAR', params, { org0: org0n, org1: org1n });
+    else await executeExecutableProcedure('AP_DN_APLICAR', params, { timeoutMs: FIREBIRD_TIMEOUTS.HEAVY_SP, scope: { org0: org0n, org1: org1n } });
     logger.info({ ...logContext, duracionMs: Date.now() - startTime }, 'AP_DN_APLICAR ejecutado exitosamente');
   } catch (error: any) {
     logger.error({ ...logContext, error: { message: error.message || String(error), code: error.code }, duracionMs: Date.now() - startTime },
@@ -99,18 +113,18 @@ export async function ejecutarAP_P_APLICAR(
     return value;
   };
 
-  ensureMatch(org0, /^\d{2}$/, 'org0');
-  ensureMatch(org1, /^\d{2}$/, 'org1');
+  const org0n = normalizarOrganicaEntrada(org0, 'org0');
+  const org1n = normalizarOrganicaEntrada(org1, 'org1');
   ensureMatch(quincenaC, /^\d{4}$/, 'quincenaC');
   ensureMatch(quincenaA, /^\d{4}$/, 'quincenaA');
   ensureMatch(tipo, /^[A-Z]$/, 'tipo');
 
   try {
-    const params = [org0, org1, quincenaC, quincenaA, tipo];
+    const params = [org0n, org1n, quincenaC, quincenaA, tipo];
     if (tx) {
-      await executeProcedureInTransaction(tx, 'AP_P_APLICAR', params, { org0, org1 });
+      await executeProcedureInTransaction(tx, 'AP_P_APLICAR', params, { org0: org0n, org1: org1n });
     } else {
-      await executeExecutableProcedure('AP_P_APLICAR', params, { timeoutMs: FIREBIRD_TIMEOUTS.HEAVY_SP, scope: { org0, org1 } });
+      await executeExecutableProcedure('AP_P_APLICAR', params, { timeoutMs: FIREBIRD_TIMEOUTS.HEAVY_SP, scope: { org0: org0n, org1: org1n } });
     }
 
     const duration = Date.now() - startTime;
@@ -165,11 +179,12 @@ export async function ejecutarEBI2_RECIBOS_AP(
   logger.info(logContext, 'Iniciando ejecución de EBI2_RECIBOS_AP');
   console.log(`[EBI2_RECIBOS_AP] Iniciando ejecución con parámetros: org0=${org0}, org1=${org1}, org2=${org2}, org3=${org3}, periodo=${periodo}, accion=${accion}`);
 
-  for (const [nombre, valor] of Object.entries({ org0, org1, org2, org3 })) {
-    if (!/^\d{2}$/.test(valor)) throw new Error(`Parámetro inválido para ${nombre}: ${valor}`);
-  }
+  const org0n = normalizarOrganicaEntrada(org0, 'org0');
+  const org1n = normalizarOrganicaEntrada(org1, 'org1');
+  const org2n = normalizarOrganicaEntrada(org2, 'org2');
+  const org3n = normalizarOrganicaEntrada(org3, 'org3');
   if (!/^\d{4}$/.test(periodo)) {
-    throw new Error(`Parámetro inválido para periodo: ${periodo}`);
+    throw new BadRequestError(`Periodo invalido: ${periodo}`);
   }
 
   if (accion !== 'APLICAR') {
@@ -177,10 +192,10 @@ export async function ejecutarEBI2_RECIBOS_AP(
   }
 
   try {
-    const params = [org0, org1, org2, org3, periodo, accion];
+    const params = [org0n, org1n, org2n, org3n, periodo, accion];
     const resultRows = tx
-      ? await executeQueryInTransaction(tx, 'SELECT * FROM EBI2_RECIBOS_AP(?, ?, ?, ?, ?, ?)', params, { org0, org1 })
-      : await executeSelectableProcedure('EBI2_RECIBOS_AP', params, { timeoutMs: FIREBIRD_TIMEOUTS.HEAVY_SP, scope: { org0, org1 } });
+      ? await executeQueryInTransaction(tx, 'SELECT * FROM EBI2_RECIBOS_AP(?, ?, ?, ?, ?, ?)', params, { org0: org0n, org1: org1n })
+      : await executeSelectableProcedure('EBI2_RECIBOS_AP', params, { timeoutMs: FIREBIRD_TIMEOUTS.HEAVY_SP, scope: { org0: org0n, org1: org1n } });
     const result = resultRows[0] ?? {};
     if (result.ERROR === true) {
       throw new Error(result.MENSAJE || 'EBI2_RECIBOS_AP reportó un error sin mensaje.');
