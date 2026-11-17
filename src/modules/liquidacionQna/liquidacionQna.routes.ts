@@ -24,8 +24,8 @@ import { qnaAppliedDetailResponses, qnaAppliedListResponses, qnaAppliedSummaryRe
 const idParams = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', pattern: '^[1-9]\\d*$' } } };
 const security = [{ bearerAuth: [] }];
 const appliedScopeProperties = {
-  entidadId: { type: 'string', pattern: '^[1-9]\\d*$' }, organica0: { type: 'string', pattern: '^\\d{2}$' },
-  organica1: { type: 'string', pattern: '^\\d{2}$' }, organica2: { type: 'string', pattern: '^\\d{2}$' }, organica3: { type: 'string', pattern: '^\\d{2}$' },
+  entidadId: { type: 'string', pattern: '^[1-9]\\d*$' }, organica0: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+  organica1: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' }, organica2: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' }, organica3: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
 };
 const appliedPeriodProperties = {
   anio: { type: 'string', pattern: '^\\d{4}$' }, quincena: { type: 'string', pattern: '^(?:[1-9]|1\\d|2[0-4])$' },
@@ -52,8 +52,8 @@ const candidateBody = {
   properties: {
     entidadId: { type: 'integer', minimum: 1 }, anio: { type: 'integer', minimum: 2000, maximum: 9999 },
     quincena: { type: 'integer', minimum: 1, maximum: 24 },
-    organica0: { type: 'string', pattern: '^\\d{2}$' }, organica1: { type: 'string', pattern: '^\\d{2}$' },
-    organica2: { type: 'string', pattern: '^\\d{2}$' }, organica3: { type: 'string', pattern: '^\\d{2}$' },
+    organica0: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' }, organica1: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+    organica2: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' }, organica3: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
     ambiente: { type: 'string', enum: ['DESARROLLO', 'CALIDAD', 'PRODUCCION'] },
     snapshotCalculoV2Id: { type: ['string', 'null'], pattern: '^[1-9]\\d*$' },
     nominaCargaId: { type: ['string', 'null'], pattern: '^[1-9]\\d*$' },
@@ -151,8 +151,8 @@ export async function registerLiquidacionQnaRoutes(app: FastifyInstance, applied
     schema: { description: '[SQL SERVER + FIREBIRD] Crea, aprueba y promueve automáticamente una liquidación QNA con el usuario autenticado cuando las diez fuentes son válidas.', tags: ['liquidacionQna'], security,
       body: { type: 'object', additionalProperties: false, required: ['anio', 'quincena'], properties: {
         entidadId: { type: 'integer', minimum: 1, default: 1 }, anio: { type: 'integer', minimum: 2000, maximum: 9999 }, quincena: { type: 'integer', minimum: 1, maximum: 24 },
-        organica0: { type: 'string', pattern: '^\\d{1,2}$' }, organica1: { type: 'string', pattern: '^\\d{1,2}$' },
-        organica2: { type: 'string', pattern: '^\\d{1,2}$' }, organica3: { type: 'string', pattern: '^\\d{1,2}$' },
+        organica0: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' }, organica1: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+        organica2: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' }, organica3: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
         notApplicableApprovals: { type: 'array', maxItems: 6, items: { type: 'object', additionalProperties: false,
           required: ['dominio', 'motivo', 'evidencia'], properties: {
             dominio: { type: 'string', enum: ['GUARDERIAS', 'TRANSITORIO', 'AGUINALDO', 'PCP', 'PMP', 'HIP'] },
@@ -185,7 +185,7 @@ export async function registerLiquidacionQnaRoutes(app: FastifyInstance, applied
     schema: { description: '[SQL SERVER] Resuelve el snapshot oficial del ámbito exacto para el usuario autenticado.', tags: ['liquidacionQna'], security,
       querystring: { type: 'object', additionalProperties: false, required: ['anio', 'quincena'], properties: {
         entidadId: { type: 'string', pattern: '^[1-9]\\d*$' }, anio: { type: 'string', pattern: '^\\d{4}$' }, quincena: { type: 'string', pattern: '^(?:[1-9]|1\\d|2[0-4])$' },
-        organica0: { type: 'string', pattern: '^\\d{1,2}$' }, organica1: { type: 'string', pattern: '^\\d{1,2}$' }, organica2: { type: 'string', pattern: '^\\d{1,2}$' }, organica3: { type: 'string', pattern: '^\\d{1,2}$' },
+        organica0: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' }, organica1: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' }, organica2: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' }, organica3: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
       } } },
   }, async (request, reply) => {
     try {
@@ -259,8 +259,8 @@ export async function registerLiquidacionQnaRoutes(app: FastifyInstance, applied
         properties: { intentoUuid: { type: 'string', format: 'uuid' }, resolution: { type: 'string', enum: ['CONFIRMADA','REVERTIDA'] },
           motivo: { type: 'string', minLength: 1, maxLength: 150 }, evidencia: { type: 'string', minLength: 1, maxLength: 150 },
           entidadId: { type: 'integer', minimum: 1 }, anio: { type: 'integer', minimum: 2000, maximum: 9999 },
-          quincena: { type: 'integer', minimum: 1, maximum: 24 }, organica0: { type: 'string', pattern: '^\\d{2}$' },
-          organica1: { type: 'string', pattern: '^\\d{2}$' }, organica2: { type: 'string', pattern: '^\\d{2}$' }, organica3: { type: 'string', pattern: '^\\d{2}$' } } },
+          quincena: { type: 'integer', minimum: 1, maximum: 24 }, organica0: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+          organica1: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' }, organica2: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' }, organica3: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' } } },
       response: Object.fromEntries([200,400,401,403,404,409,500].map(status => [status, { type: 'object', additionalProperties: true }])),
     },
   }, async (request, reply) => {

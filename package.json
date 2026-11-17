@@ -101,6 +101,8 @@
     "verify:nomina:layout20:summary:q15:desarrollo": "npm run verify:database:environments && tsx scripts/verify-nomina-layout20-summary-q15-desarrollo.ts",
     "test:movimiento:fechas": "tsx scripts/test-movimiento-fechas.ts",
     "test:afiliado:movimiento-pk-retry": "tsx scripts/test-afiliado-movimiento-pk-retry.ts",
+    "test:qna:organicas-alfanumericas": "tsx scripts/test-qna-organicas-alfanumericas.ts",
+    "verify:qna:captura:alfanumerica": "tsx scripts/verify-qna-captura-calidad-alfanumerica.ts",
     "audit:afi:secuencias": "tsx scripts/auditar-secuencias-afi.ts",
     "test:liquidacion-qna": "tsx scripts/test-liquidacion-qna-contracts.ts",
     "test:liquidacion-qna:auto": "tsx scripts/test-liquidacion-qna-auto-orchestration.ts",

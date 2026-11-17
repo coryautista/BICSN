@@ -2,6 +2,7 @@ import { env } from '../../../../config/env.js';
 import { resolveDatabaseEnvironment } from '../../../../config/databaseEnvironments.js';
 import type { ILiquidacionQnaRepository } from '../../domain/repositories/ILiquidacionQnaRepository.js';
 import { qnaFail } from '../../domain/errors.js';
+import { normalizeClaveOrganica } from '../../../../utils/organica.js';
 import { QNA_CURRENT_HIP_PROCEDURE } from '../../domain/services/LiquidacionQnaContracts.js';
 import { QnaOfficialSnapshotV5Factory, type QnaNotApplicableApproval } from '../../domain/services/QnaOfficialSnapshotV5Factory.js';
 import type { AppendQnaDecisionCommand } from './AppendQnaDecisionCommand.js';
@@ -104,8 +105,10 @@ export class CreateAndPromoteQnaCandidateCommand {
   }
 }
 
-function normalizeOrganica(value: string): string {
-  const normalized = String(value).trim().padStart(2, '0');
-  if (!/^\d{2}$/.test(normalized)) throw new Error('QNA_ORGANICA_INVALIDA');
+export function normalizeOrganica(value: string): string {
+  const normalized = normalizeClaveOrganica(value);
+  if (!normalized || !/^[A-Z0-9]{2}$/.test(normalized)) {
+    qnaFail('Organica invalida: se esperan dos caracteres alfanumericos.', 'QNA_ORGANICA_INVALIDA', 400);
+  }
   return normalized;
 }

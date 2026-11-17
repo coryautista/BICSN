@@ -3,7 +3,7 @@ import { HASH_PATTERN, MONEY_A2_PATTERN, MONEY_D6_PATTERN } from './domain/servi
 import { QNA_DOMAINS } from './domain/entities/LiquidacionQna.js';
 
 const id = z.string().regex(/^[1-9]\d*$/);
-const organica = z.string().regex(/^\d{2}$/);
+const organica = z.string().regex(/^[A-Za-z0-9]{1,2}$/);
 const moneyA2 = z.string().regex(MONEY_A2_PATTERN);
 const hash = z.string().regex(HASH_PATTERN);
 
