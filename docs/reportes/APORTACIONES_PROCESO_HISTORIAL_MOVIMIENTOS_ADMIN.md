@@ -65,3 +65,11 @@ Administrador usa el usuario técnico `DES`, no credenciales por entidad.
 - Front (`HistorialMovimientosReport`): el grid consulta la **QNA seleccionada en la cabecera** (año/quincena) y muestra sus movimientos. Solo en filas de **ALTA** (`CVE_MOVIMIENTO='AL'`) aparece el botón **Buscar duplicados**, que consulta el **nombre exacto** de ese registro en ORG_PERSONAL (todas las orgánicas), excluyendo el interno de la propia fila, abre un modal con Interno, Empleado, RFC, CURP, Nombre, Orgánica, Sueldo y Estatus, y permite exportar el listado a PDF.
 - Objetivo: detectar altas mal realizadas por lectura incorrecta del RFC comparando el nombre exacto contra el padrón activo.
 - Evidencia Calidad: `RUIZ CORONADO MA. GABRIELA` devuelve el interno 50203 activo en 04/24; un nombre parcial devuelve 0 (coincidencia exacta).
+## Reporte "Revisión Operativos" en el hub (2026-11-16)
+
+- Se agrego la opcion **Revisión Operativos** en `bitacora/SeccionMedia/Afiliacion/Reportes`.
+  - Reutiliza `src/features/reportes/revision/components/ReporteRevision.tsx` (mismo endpoint
+    `GET /v1/reportes/revision`), con los filtros año/quincena/entidad del hub.
+  - La ruta original `bitacora/ParteSuperior/DireccionGeneral/RevcsionDirectiva/Operativos`
+    se conserva intacta; el reporte queda disponible en ambos lugares (solo Administrador).
+- Entidad no se modifica.
