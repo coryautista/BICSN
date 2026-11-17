@@ -54,7 +54,7 @@ QNA_CAPTURA_ALFANUMERICA_OK
 
 | Ambiente | Artefacto |
 |---|---|
-| Calidad | `BICSN-calidad-20261117T...` (pendiente de registrar al desplegar) |
+| Calidad | `BICSN-calidad-20261117T150815Z.tar.gz` (health 200; build contiene `A-Za-z0-9` en rutas/esquemas y `QNA_ORGANICA_INVALIDA 400` en el comando) |
 
 Produccion: pendiente de autorizacion explicita.
 
