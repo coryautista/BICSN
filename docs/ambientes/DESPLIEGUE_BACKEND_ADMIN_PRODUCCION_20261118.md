@@ -21,7 +21,7 @@
 ### Admin front (commits `069d14e`, `f461c77`, `1b45505`)
 
 - Combos con clave de organica (`04 - <nombre>`, `0424 - ISSSSPEA`).
-- Poliza: entidad bajo cada titulo de fondo, `Poloiza de Diario No. (  )` anotable,
+- Poliza: entidad bajo cada titulo de fondo, `Poliza de Diario No. (  )` anotable,
   Exportar PDF con `html2canvas-pro` (oklch de Tailwind v4).
 - Estado de Cuenta de Fondos: renombrado, Excel formateado sin filas Nota/Suma
   atribuible/Diferencia, PDF con logo, Gran Total de Aportaciones y Retenciones como
