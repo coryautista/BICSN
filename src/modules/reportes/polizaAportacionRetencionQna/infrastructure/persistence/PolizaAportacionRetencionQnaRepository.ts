@@ -28,9 +28,9 @@ const SECCIONES: Record<number, { clave: PolizaSeccionClave; titulo: string }> =
     clave: 'FONDO_PRESTACIONES',
     titulo: 'FONDO DE PRESTACIONES ECONOMICAS',
   },
-  2: { clave: 'SAR', titulo: 'SISTEMA DE AHORRO PARA EL RETIRO' },
+  2: { clave: 'SAR', titulo: 'CUENTA DE AHORRO INDIVIDUAL PARA EL RETIRO' },
   3: { clave: 'FONDO_VIVIENDA', titulo: 'FONDO DE VIVIENDA' },
-  4: { clave: 'PMP', titulo: 'FONDO DE PRESTAMOS A MEDIANO PLAZO' },
+  4: { clave: 'PMP', titulo: 'PRESTAMOS A MEDIANO PLAZO' },
 };
 
 const ORDEN_PRESENTACION = [0, 1, 3, 2, 4];
