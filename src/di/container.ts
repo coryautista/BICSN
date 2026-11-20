@@ -61,6 +61,7 @@ import { GetMovimientosQuincenalesQuery } from '../modules/afiliado/application/
 import { GetSemanasExtemporaneasQuery } from '../modules/afiliado/application/queries/GetSemanasExtemporaneasQuery.js';
 import { GetHistorialMovimientosQuincenaSqlQuery } from '../modules/afiliado/application/queries/GetHistorialMovimientosQuincenaSqlQuery.js';
 import { GetHistorialMovimientosQuincenaFirebirdQuery } from '../modules/afiliado/application/queries/GetHistorialMovimientosQuincenaFirebirdQuery.js';
+import { GetHistorialMovimientosQuincenaConFechaAplicacionQuery } from '../modules/reportes/afiliacionReportes/application/queries/GetHistorialMovimientosQuincenaConFechaAplicacionQuery.js';
 import { CreateAfiliadoCommand } from '../modules/afiliado/application/commands/CreateAfiliadoCommand.js';
 import { UpdateAfiliadoCommand } from '../modules/afiliado/application/commands/UpdateAfiliadoCommand.js';
 import { DeleteAfiliadoCommand } from '../modules/afiliado/application/commands/DeleteAfiliadoCommand.js';
@@ -673,6 +674,7 @@ container.register({
   getSemanasExtemporaneasQuery: asClass(GetSemanasExtemporaneasQuery).scoped(),
   getHistorialMovimientosQuincenaSqlQuery: asClass(GetHistorialMovimientosQuincenaSqlQuery).scoped(),
   getHistorialMovimientosQuincenaFirebirdQuery: asClass(GetHistorialMovimientosQuincenaFirebirdQuery).scoped(),
+  getHistorialMovimientosQuincenaConFechaAplicacionQuery: asClass(GetHistorialMovimientosQuincenaConFechaAplicacionQuery).scoped(),
   
   // Commands (Scoped)
   createAfiliadoCommand: asClass(CreateAfiliadoCommand).scoped(),

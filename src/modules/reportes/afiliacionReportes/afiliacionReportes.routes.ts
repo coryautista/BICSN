@@ -12,7 +12,7 @@ import { GetAportacionGuarderiasQuery } from '../../aportacionesFondos/applicati
 import { GetPrestamosQuery } from '../../aportacionesFondos/application/queries/GetPrestamosQuery.js';
 import { GetPrestamosMedianoPlazoQuery } from '../../aportacionesFondos/application/queries/GetPrestamosMedianoPlazoQuery.js';
 import { GetPrestamosHipotecariosQuery } from '../../aportacionesFondos/application/queries/GetPrestamosHipotecariosQuery.js';
-import { GetHistorialMovimientosQuincenaFirebirdQuery } from '../../afiliado/application/queries/GetHistorialMovimientosQuincenaFirebirdQuery.js';
+import { GetHistorialMovimientosQuincenaConFechaAplicacionQuery } from './application/queries/GetHistorialMovimientosQuincenaConFechaAplicacionQuery.js';
 import { GetOrganica1ChildrenQuery } from '../../organicaCascade/application/queries/GetOrganica1ChildrenQuery.js';
 
 /**
@@ -283,7 +283,7 @@ export default async function afiliacionReportesRoutes(app: FastifyInstance) {
       const page = Math.max(1, Number(query.page ?? 1));
       const pageSize = Math.min(500, Math.max(1, Number(query.pageSize ?? 100)));
       const buscar = typeof query.buscar === 'string' ? query.buscar.trim() : undefined;
-      const getHistorial = req.diScope.resolve('getHistorialMovimientosQuincenaFirebirdQuery') as GetHistorialMovimientosQuincenaFirebirdQuery;
+      const getHistorial = req.diScope.resolve('getHistorialMovimientosQuincenaConFechaAplicacionQuery') as GetHistorialMovimientosQuincenaConFechaAplicacionQuery;
       const resultado = await runWithTechnicalFirebird(() => getHistorial.execute({ org0: scope.org0, org1: scope.org1, periodo, buscar, page, pageSize }));
       return reply.send({ ok: true, data: { org0: scope.org0, org1: scope.org1, periodo, buscar: buscar ?? null, ...resultado } });
     } catch (error) { return errorReply(reply, error); }
