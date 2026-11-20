@@ -53,10 +53,10 @@ export function resolverFechaMostrada(
 }
 
 export class GetHistorialMovimientosQuincenaConFechaAplicacionQuery {
-  constructor(private readonly base: GetHistorialMovimientosQuincenaFirebirdQuery) {}
+  constructor(private readonly getHistorialMovimientosQuincenaFirebirdQuery: GetHistorialMovimientosQuincenaFirebirdQuery) {}
 
   async execute(input: GetHistorialMovimientosQuincenaFirebirdInput) {
-    const resultado = await this.base.execute(input);
+    const resultado = await this.getHistorialMovimientosQuincenaFirebirdQuery.execute(input);
     const org0 = normalizeClaveOrganica(input.org0) ?? '';
     const org1 = normalizeClaveOrganica(input.org1) ?? '';
     const periodo = String(input.periodo ?? '').trim();
