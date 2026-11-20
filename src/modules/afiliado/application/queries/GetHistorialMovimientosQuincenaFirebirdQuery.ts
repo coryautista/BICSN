@@ -41,6 +41,14 @@ interface HistorialFirebirdRow {
   fRealm: string;
 }
 
+/** Tipos de movimiento que se muestran en el historial de la quincena. */
+export const TIPOS_MOVIMIENTO_HISTORIAL = ['AL', 'BA', 'CS'] as const;
+
+export function esTipoHistorialPermitido(cveMovimiento: unknown): boolean {
+  const cve = String(cveMovimiento ?? '').trim().toUpperCase();
+  return (TIPOS_MOVIMIENTO_HISTORIAL as readonly string[]).includes(cve);
+}
+
 type PersonaFirebird = Record<string, any> | null;
 type OrgPersonalFirebird = Record<string, any> | null;
 
@@ -61,7 +69,8 @@ export class GetHistorialMovimientosQuincenaFirebirdQuery {
     const buscar = input.buscar?.trim().toUpperCase() || null;
     const scope = { org0, org1 };
 
-    const historial = await this.getHistorial(periodo, scope);
+    const historialCompleto = await this.getHistorial(periodo, scope);
+    const historial = historialCompleto.filter((item) => esTipoHistorialPermitido(item.cveMovimiento));
     const filtered = buscar
       ? historial.filter((item) => [
           item.interno,
@@ -95,7 +104,8 @@ export class GetHistorialMovimientosQuincenaFirebirdQuery {
         page,
         pageSize,
         total,
-        totalPages: Math.ceil(total / pageSize)
+        totalPages: Math.ceil(total / pageSize),
+        tiposIncluidos: [...TIPOS_MOVIMIENTO_HISTORIAL]
       }
     };
   }
