@@ -35,21 +35,8 @@ function soloFecha(valor: unknown): string | null {
   return match ? `${match[1]}-${match[2]}-${match[3]}` : null;
 }
 
-/**
- * Fecha visible del historial: se conserva la fecha del movimiento cuando cae
- * dentro de la quincena; si no (por ejemplo BA/CS con fecha real capturada en
- * el sistema legado), se usa la fecha en que se aplico la QNA.
- */
-export function resolverFechaMostrada(
-  fechaMovAlt: unknown,
-  periodo: string,
-  fechaAplicacion: string | null,
-): string | null {
-  const fecha = soloFecha(fechaMovAlt);
-  const rango = rangoQuincena(periodo);
-  if (!rango) return fecha;
-  if (fecha && fecha >= rango.desde && fecha <= rango.hasta) return fecha;
-  return soloFecha(fechaAplicacion) ?? fecha;
+export function resolverFechaMostrada(fechaAplicacion: string | null): string | null {
+  return soloFecha(fechaAplicacion);
 }
 
 export class GetHistorialMovimientosQuincenaConFechaAplicacionQuery {
@@ -65,7 +52,7 @@ export class GetHistorialMovimientosQuincenaConFechaAplicacionQuery {
     const items = (resultado.items ?? []).map((item: any) => ({
       ...item,
       fechaAplicacion,
-      fechaMostrada: resolverFechaMostrada(item?.orgPersonal?.fechaMovAlt ?? null, periodo, fechaAplicacion),
+      fechaMostrada: resolverFechaMostrada(fechaAplicacion),
     }));
 
     return { ...resultado, fechaAplicacion, items };

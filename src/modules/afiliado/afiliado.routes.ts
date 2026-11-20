@@ -33,7 +33,7 @@ import { GetAfiliadoByIdQuery } from "./application/queries/GetAfiliadoByIdQuery
 import { ValidateInternoInFirebirdQuery } from "./application/queries/ValidateInternoInFirebirdQuery.js";
 import { GetMovimientosQuincenalesQuery } from "./application/queries/GetMovimientosQuincenalesQuery.js";
 import { GetHistorialMovimientosQuincenaSqlQuery } from "./application/queries/GetHistorialMovimientosQuincenaSqlQuery.js";
-import { GetHistorialMovimientosQuincenaFirebirdQuery } from "./application/queries/GetHistorialMovimientosQuincenaFirebirdQuery.js";
+import { GetHistorialMovimientosQuincenaConFechaAplicacionQuery } from "../reportes/afiliacionReportes/application/queries/GetHistorialMovimientosQuincenaConFechaAplicacionQuery.js";
 import { CreateAfiliadoCommand } from "./application/commands/CreateAfiliadoCommand.js";
 import { UpdateAfiliadoCommand } from "./application/commands/UpdateAfiliadoCommand.js";
 import { DeleteAfiliadoCommand } from "./application/commands/DeleteAfiliadoCommand.js";
@@ -354,8 +354,8 @@ export default async function afiliadoRoutes(app: FastifyInstance) {
           pageSize?: number;
         };
         const getHistorial =
-          req.diScope.resolve<GetHistorialMovimientosQuincenaFirebirdQuery>(
-            "getHistorialMovimientosQuincenaFirebirdQuery",
+          req.diScope.resolve<GetHistorialMovimientosQuincenaConFechaAplicacionQuery>(
+            "getHistorialMovimientosQuincenaConFechaAplicacionQuery",
           );
         const scope = resolveOrganicaScope(req.user!, {
           organica0: query.org0,
