@@ -50,8 +50,8 @@ function agregarMoratorios(index: number, partidas: PolizaPartida[]): void {
   const cuentas = CUENTAS_MORATORIOS[index];
   if (!cuentas) return;
   partidas.push(
-    { orden: partidas.length + 1, cuentas: [cuentas.cargo], nombre: 'INTERESES MORATORIOS', cargo: 0, abono: null },
-    { orden: partidas.length + 2, cuentas: [cuentas.abono], nombre: 'MORATORIOS', cargo: null, abono: 0 },
+    { orden: partidas.length + 1, cuentas: [cuentas.cargo], nombre: 'INTERESES MORATORIOS', cargo: 0, abono: 0 },
+    { orden: partidas.length + 2, cuentas: [cuentas.abono], nombre: 'MORATORIOS', cargo: 0, abono: 0 },
   );
 }
 
@@ -60,9 +60,9 @@ function toNumber(value: number | string | null): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function toMonto(value: number | string | null): number | null {
-  const parsed = toNumber(value);
-  return parsed === 0 ? null : parsed;
+function toMonto(value: number | string | null): number {
+  // La poliza muestra cero en las columnas sin importe (no se dejan vacias).
+  return redondear(toNumber(value));
 }
 
 function redondear(value: number): number {
@@ -110,8 +110,8 @@ export function mapearPolizas(rows: RawPolizaRow[]): PolizaSeccion[] {
 
     if (index === 4 && partidas.length === 0) continue;
 
-    const totalCargo = redondear(partidas.reduce((sum, partida) => sum + (partida.cargo ?? 0), 0));
-    const totalAbono = redondear(partidas.reduce((sum, partida) => sum + (partida.abono ?? 0), 0));
+    const totalCargo = redondear(partidas.reduce((sum, partida) => sum + partida.cargo, 0));
+    const totalAbono = redondear(partidas.reduce((sum, partida) => sum + partida.abono, 0));
 
     secciones.push({
       clave: definicion.clave,

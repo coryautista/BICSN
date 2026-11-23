@@ -114,7 +114,7 @@ assert.equal(polizas[4].totalCargo, 40637.08);
 assert.equal(polizas[4].totalAbono, 2347.74);
 assert.equal(polizas[0].partidas[0].cuentas[0], '1122-01-150-04024');
 assert.equal(polizas[0].partidas[0].cargo, 101608.65);
-assert.equal(polizas[0].partidas[0].abono, null);
+assert.equal(polizas[0].partidas[0].abono, 0);
 
 // Intereses moratorios: se agregan aunque el procedimiento no los devuelva en cero.
 const moratoriosAhorro = polizas[0].partidas.filter((partida) => /MORATOR/i.test(partida.nombre));
@@ -125,8 +125,8 @@ assert.deepEqual(
 assert.deepEqual(
   moratoriosAhorro.map((partida) => [partida.cargo, partida.abono]),
   [
-    [0, null],
-    [null, 0],
+    [0, 0],
+    [0, 0],
   ],
 );
 const moratoriosVivienda = polizas[2].partidas.filter((partida) => /MORATOR/i.test(partida.nombre));

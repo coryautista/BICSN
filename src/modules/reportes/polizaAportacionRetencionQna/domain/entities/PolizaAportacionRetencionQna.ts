@@ -5,8 +5,8 @@ export interface PolizaPartida {
   orden: number;
   cuentas: string[];
   nombre: string;
-  cargo: number | null;
-  abono: number | null;
+  cargo: number;
+  abono: number;
 }
 
 export interface PolizaSeccion {
