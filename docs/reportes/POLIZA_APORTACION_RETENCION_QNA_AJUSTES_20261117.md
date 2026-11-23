@@ -72,3 +72,43 @@ Produccion: pendiente de autorizacion explicita.
 
 - `html2canvas-pro` es una dependencia nueva de comunidad; si un build no pudiera
   descargarla, aplicaria el plan B (convertir `oklch` a `rgb` en runtime sin dependencia).
+## Ajustes 2026-11-23
+
+### 1. Combo Entidad en orden numerico
+
+`ReportesAfiliacion.tsx` ordena las entidades por `claveOrganica1` con comparacion numerica
+(`localeCompare(..., { numeric: true })`), por lo que el combo muestra 04, 23, 24, ... en lugar
+de orden alfabetico por descripcion. El valor enviado al backend no cambia.
+
+### 2. Cuentas de intereses moratorios en la poliza
+
+El procedimiento legado no devuelve las cuentas de intereses moratorios cuando su importe es
+cero; la poliza debe mostrarlas igual (mismo criterio que el sistema anterior). En
+`PolizaAportacionRetencionQnaRepository.ts` se agregan, solo si el procedimiento no las trae:
+
+| Seccion | Cargo | Abono |
+|---|---|---|
+| FONDO DE AHORRO | `1122-05-150-04024` (INTERESES MORATORIOS) | `2191-150-01-04024` (MORATORIOS) |
+| FONDO DE VIVIENDA | `1122-05-276-04024` (INTERESES MORATORIOS) | `2191-276-02-04024` (MORATORIOS) |
+
+Los importes se insertan en cero, por lo que los totales no cambian. Si el procedimiento ya
+devuelve una partida con "MORATOR" en el nombre, no se duplica. Las secciones SAR,
+PRESTACIONES y PMP no reciben cuentas nuevas porque el sistema anterior no las mostraba.
+
+**Supuesto a confirmar con Contabilidad:** se reutilizan los codigos contables del ejemplo
+legado (150 para ahorro y 276 para vivienda, con sufijo 04024 de la organica). Si el catalogo
+contable cambia por entidad o vigencia, basta ajustar la constante `CUENTAS_MORATORIOS`.
+
+### 3. Importes vacios en cero
+
+`PolizaHoja.formatearMonto` muestra `0.00` cuando el importe es nulo, de modo que ninguna celda
+de CARGO/ABONO queda en blanco. Se aplica a pantalla y al PDF (el PDF captura el mismo DOM).
+
+### Evidencia
+
+- `npm run test:reportes:poliza` -> `POLIZA_APORTACION_RETENCION_QNA_TESTS_OK`, con casos nuevos:
+  moratorios sintetizados en ahorro y vivienda, totales intactos y no duplicacion cuando el
+  procedimiento ya trae moratorios.
+- Backend `tsc --noEmit` y Admin `typecheck`/`eslint` sin errores.
+- Deploy Calidad: backend `BICSN-calidad-20261123T031010Z.tar.gz` (constante presente en dist) y
+  Admin con `INTERESES MORATORIOS` y la comparacion numerica en el chunk de Reportes.
