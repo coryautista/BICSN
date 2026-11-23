@@ -116,6 +116,47 @@ assert.equal(polizas[0].partidas[0].cuentas[0], '1122-01-150-04024');
 assert.equal(polizas[0].partidas[0].cargo, 101608.65);
 assert.equal(polizas[0].partidas[0].abono, null);
 
+// Intereses moratorios: se agregan aunque el procedimiento no los devuelva en cero.
+const moratoriosAhorro = polizas[0].partidas.filter((partida) => /MORATOR/i.test(partida.nombre));
+assert.deepEqual(
+  moratoriosAhorro.map((partida) => partida.cuentas[0]),
+  ['1122-05-150-04024', '2191-150-01-04024'],
+);
+assert.deepEqual(
+  moratoriosAhorro.map((partida) => [partida.cargo, partida.abono]),
+  [
+    [0, null],
+    [null, 0],
+  ],
+);
+const moratoriosVivienda = polizas[2].partidas.filter((partida) => /MORATOR/i.test(partida.nombre));
+assert.deepEqual(
+  moratoriosVivienda.map((partida) => partida.cuentas[0]),
+  ['1122-05-276-04024', '2191-276-02-04024'],
+);
+// No se duplican los totales con las filas en cero.
+assert.equal(polizas[0].totalCargo, 169751.22);
+assert.equal(polizas[0].totalAbono, 169751.22);
+assert.equal(polizas[2].totalCargo, 23708.59);
+assert.equal(polizas[2].totalAbono, 23708.59);
+
+// Si el procedimiento ya trae moratorios con importe, no se agregan filas extra.
+const conMoratorios = mapearPolizas([
+  { MOVCUENTA: '1122-01-150-04024', MOVCARGO: 100, MOVABONO: 0, MOVCONCEPTO: 'FONDO DE AHORRO' },
+  { MOVCUENTA: '1122-05-150-04024', MOVCARGO: 12.5, MOVABONO: 0, MOVCONCEPTO: 'INTERESES MORATORIOS' },
+  { MOVCUENTA: null, MOVCARGO: null, MOVABONO: null, MOVCONCEPTO: null },
+  { MOVCUENTA: '1122-01-212-04024', MOVCARGO: 50, MOVABONO: 0, MOVCONCEPTO: 'F.PRESTACIONES ECONOMICAS' },
+  { MOVCUENTA: null, MOVCARGO: null, MOVABONO: null, MOVCONCEPTO: null },
+  { MOVCUENTA: '1122-01-012-04024', MOVCARGO: 25, MOVABONO: 0, MOVCONCEPTO: 'C.A.I.R.' },
+  { MOVCUENTA: null, MOVCARGO: null, MOVABONO: null, MOVCONCEPTO: null },
+  { MOVCUENTA: '1122-01-276-04024', MOVCARGO: 30, MOVABONO: 0, MOVCONCEPTO: 'FONDO DE VIVIENDA' },
+]);
+const ahorroConMoratorios = conMoratorios.find((poliza) => poliza.clave === 'FONDO_AHORRO');
+assert.equal(
+  ahorroConMoratorios?.partidas.filter((partida) => /MORATOR/i.test(partida.nombre)).length,
+  1,
+);
+
 const sinPmp = mapearPolizas(rows.slice(0, 16));
 assert.deepEqual(
   sinPmp.map((poliza) => poliza.clave),

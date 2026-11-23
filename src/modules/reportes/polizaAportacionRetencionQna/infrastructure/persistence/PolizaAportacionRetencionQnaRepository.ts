@@ -35,6 +35,26 @@ const SECCIONES: Record<number, { clave: PolizaSeccionClave; titulo: string }> =
 
 const ORDEN_PRESENTACION = [0, 1, 3, 2, 4];
 
+/**
+ * Cuentas contables de intereses moratorios por seccion. El procedimiento no las
+ * devuelve cuando el importe es cero y la poliza debe mostrarlas igualmente
+ * (mismo criterio del sistema anterior).
+ */
+const CUENTAS_MORATORIOS: Record<number, { cargo: string; abono: string }> = {
+  0: { cargo: '1122-05-150-04024', abono: '2191-150-01-04024' },
+  3: { cargo: '1122-05-276-04024', abono: '2191-276-02-04024' },
+};
+
+function agregarMoratorios(index: number, partidas: PolizaPartida[]): void {
+  if (partidas.some((partida) => /MORATOR/i.test(partida.nombre))) return;
+  const cuentas = CUENTAS_MORATORIOS[index];
+  if (!cuentas) return;
+  partidas.push(
+    { orden: partidas.length + 1, cuentas: [cuentas.cargo], nombre: 'INTERESES MORATORIOS', cargo: 0, abono: null },
+    { orden: partidas.length + 2, cuentas: [cuentas.abono], nombre: 'MORATORIOS', cargo: null, abono: 0 },
+  );
+}
+
 function toNumber(value: number | string | null): number {
   const parsed = Number(value ?? 0);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -86,6 +106,7 @@ export function mapearPolizas(rows: RawPolizaRow[]): PolizaSeccion[] {
   for (const index of ORDEN_PRESENTACION) {
     const definicion = SECCIONES[index];
     const partidas = grupos.get(index) ?? [];
+    agregarMoratorios(index, partidas);
 
     if (index === 4 && partidas.length === 0) continue;
 
