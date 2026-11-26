@@ -18,3 +18,4 @@ La consulta Firebird compartida conserva sus datos y filtro AL/BA/CS. La consult
 - `npx tsc --noEmit`, `npm run test:historial:fecha-aplicacion` y `npm run test:historial:tipos`: correctos en backend.
 - `npm run typecheck`: correcto en ambos frontends.
 - Pendiente validar mediante HTTP y visualmente en Calidad; una bitácora de aplicación por orgánica no prueba individualmente la aplicación de cada movimiento.
+- Desplegados backend y ambos portales en Calidad. Comprobaciones posteriores: `/health` del backend, `/login` de Administrador y `/` de Entidad devolvieron HTTP 200. La transferencia automática de Entidad falló por autenticación SSH y el despliegue se completó mediante el script de Calidad con autenticación.
