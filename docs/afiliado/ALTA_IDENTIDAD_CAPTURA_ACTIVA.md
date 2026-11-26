@@ -74,3 +74,31 @@ posibilidad de correcciones manuales sobre datos mezclados.
    problema es del extractor; requiere reproducir con el documento real.
 4. Reproduccion funcional en Calidad de los cinco casos (no ejecutada por no contar con credenciales de
    entidad en el ambiente).
+## Correcciones de mezcla en captura manual (2026-11-25)
+
+Se corrigieron cuatro puntos donde la identidad o el interno de otra persona podian aparecer en
+pestanas distintas durante el alta (reportado con captura manual de CURP):
+
+1. **Validacion / solicitud impresa**: `SolicitudAlta` dejo de reconstruir la identidad desde
+   `localStorage`; recibe `identidad` por props desde `TabValidacion` (datos validados del wizard)
+   y solo usa `curp_data` como respaldo cuando su CURP coincide con la del formulario.
+2. **Direccion de la CSF**: se aplica unicamente si el RFC de la CSF corresponde al RFC base
+   capturado (o si aun no hay RFC), evitando direcciones de otra persona.
+3. **Interno**: `curp_num_interno` se guarda como `{ curp, interno }` (`utils/interno-guardado.ts`)
+   y `TabValidacion` lo muestra y envia a la API solo si la CURP coincide; si no, `0`
+   (se conserva el aviso de alta sin interno).
+4. **Limpieza sin closure desfasado**: `agregar-afiliado` usa `datosPersonalesRef` para decidir
+   la limpieza de `curp_data`/`nss_data`/interno y el guardarrail del merge por cambio de pestana.
+
+## Evidencia
+
+- `npm run typecheck`, `eslint` y `npm run build` sin errores.
+- Deploy Calidad del front Entidad; `/` responde 200 tras recrear `fisn-next`.
+
+## Verificacion funcional pendiente (Calidad)
+
+1. Captura manual con CURP ya tecleada: Personales, Laborales, Validacion y solicitud impresa
+   deben coincidir; no debe aparecer informacion de una captura previa.
+2. Captura manual sin CURP previa: identidad e interno de la persona actual.
+3. Reemplazo A -> B manual: sin datos de A en ningun paso.
+4. CSF de otra persona: no se precarga direccion.
