@@ -25,7 +25,7 @@ muestra **«Periodo no disponible»** hasta conciliar la migración del período
 | Calidad | Responsable_AMOVEA | `disponible: true`, periodo 2126, 01–15 nov 2026 |
 | Calidad | Responsable_UNITI | `disponible: true`, periodo 2126 |
 | Producción | Responsable_UNITI | `disponible: true`, periodo **2326**, 01–15 dic 2026 |
-| Producción | Responsable_AMOVEA | **pendiente**: credencial Firebird `04/B2` no descifrable |
+| Producción | Responsable_AMOVEA | `disponible: true`, periodo **2226**, 16–30 nov 2026 (tras reparar credencial) |
 
 ## Bloqueo detectado en Producción (credencial, no código)
 
@@ -50,3 +50,21 @@ Después, ejecutar el flujo oficial `sincronizar-periodo-trabajo` con `Responsab
 | Entidad front | `ISS-F-Entidad-calidad-20261127-014749.rar` | `ISS-F-Entidad-produccion-20261127-015234.rar` |
 
 Commits: backend `1b4dc20`; Entidad `a7bd1e3`.
+
+## Resolucion del bloqueo de AMOVEA (2026-11-27)
+
+La credencial de `04/B2` estaba cifrada con una clave distinta a la de Produccion
+(`Unsupported state or unable to authenticate data`). Se re-cifro con la
+`FIREBIRD_CATALOG_MASTER_KEY` de Produccion y la contrasena real de `DT_04_B2`:
+
+- Respaldo previo: `config.BAK_FirebirdOrganicaCredential_20261127` (4 filas).
+- `SecretoCifrado` actualizado y `FechaRotacion` registrada; verificacion de descifrado correcta.
+- `AP_G_APLICADO_TIPO('04','B2','01','01')` por scope -> **2226** (30/11/2026).
+- `POST /v1/aplicaciones-qna/sincronizar-periodo-trabajo` con `Responsable_AMOVEA` -> 200.
+- Bitacora creada: `AfectacionId 20069`, `AFILIADOS / 04 / B2 / 01 / 01`, 2026, **Q22**,
+  `APLICAR`, usuario del responsable.
+- `GET /v1/aplicaciones-qna/quincena-vigente` -> `disponible: true`, periodo **2226**,
+  16–30 nov 2026.
+
+Nota de seguridad: al re-cifrar se uso la contrasena proporcionada por el usuario; conviene
+rotarla en Firebird si se compartio por canales no seguros.
