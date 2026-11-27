@@ -61,15 +61,38 @@ export class AplicarBDIsspeaLoteCommand {
       );
 
       if (resultado.aplicacionMovimientosFinalizada) {
-        resultado.revisionMovimientos = await this.generarRevisionMovimientosService.ejecutar({
-          entidadId: resultado.entidadId,
-          org0: data.org0,
-          org1: data.org1,
-          org2: resultado.organica2,
-          org3: resultado.organica3,
-          periodo: resultado.periodo,
-          usuarioId: data.usuarioId
-        });
+        try {
+          resultado.revisionMovimientos = await this.generarRevisionMovimientosService.ejecutar({
+            entidadId: resultado.entidadId,
+            org0: data.org0,
+            org1: data.org1,
+            org2: resultado.organica2,
+            org3: resultado.organica3,
+            periodo: resultado.periodo,
+            usuarioId: data.usuarioId
+          });
+        } catch (errorRevision) {
+          // Los movimientos YA quedaron aplicados: se informa el reporte de revision
+          // pendiente sin inducir a repetir la aplicacion.
+          const noDisponible = errorRevision instanceof RevisionMovimientosQnaNoDisponibleError;
+          resultado.reporteRevisionPendiente = noDisponible ? 'NO_DISPONIBLE' : 'ERROR';
+          resultado.reporteRevisionMensaje = noDisponible
+            ? 'Los movimientos se aplicaron. El reporte de revision no se genero porque la QNA ya se encuentra en una etapa posterior. No vuelvas a aplicar los movimientos.'
+            : 'Los movimientos se aplicaron. El reporte de revision quedo pendiente por un error tecnico. No vuelvas a aplicar los movimientos; solicita la recuperacion del reporte.';
+          logger.error({
+            ...logContext,
+            step: 'reporteRevisionPendiente',
+            estado: resultado.reporteRevisionPendiente,
+            error: {
+              message: errorRevision instanceof Error ? errorRevision.message : String(errorRevision),
+              name: errorRevision instanceof Error ? errorRevision.name : undefined,
+              code: (errorRevision as any)?.code,
+              cause: (errorRevision as any)?.cause instanceof Error
+                ? (errorRevision as any).cause.message
+                : undefined
+            }
+          }, 'El reporte de revision quedo pendiente despues de aplicar movimientos');
+        }
       }
 
       logger.info({

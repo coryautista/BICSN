@@ -6373,6 +6373,9 @@ export default async function afiliadoRoutes(app: FastifyInstance) {
 
         // Construir mensaje mejorado
         let mensaje = `Proceso de aplicación a BDIsspea completado. ${resultado.afiliadosCambiadosEstado} afiliados cambiados a estado 7.`;
+        if (resultado.reporteRevisionMensaje) {
+          mensaje += ` ${resultado.reporteRevisionMensaje}`;
+        }
         if (resultado.afiliadosFallidos > 0) {
           mensaje += ` ${resultado.afiliadosFallidos} afiliados fallaron.`;
           if (erroresResumidos.length > 0) {
@@ -6393,6 +6396,8 @@ export default async function afiliadoRoutes(app: FastifyInstance) {
             organica3: resultado.organica3,
             aplicacionMovimientosFinalizada: resultado.aplicacionMovimientosFinalizada,
             revisionMovimientos: resultado.revisionMovimientos || [],
+            reporteRevisionPendiente: resultado.reporteRevisionPendiente ?? null,
+            reporteRevisionMensaje: resultado.reporteRevisionMensaje ?? null,
             periodo: resultado.periodo,
             quincena: resultado.quincena,
             anio: resultado.anio,

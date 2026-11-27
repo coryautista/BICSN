@@ -310,3 +310,48 @@ Acciones:
 Advertencia: el concepto 1 es provisional y los importes de 3/4/5 se calcularon con datos
 vigentes al 27/11/2026, no con una foto historica de la aplicacion. Deben conciliarse; si se
 requiere correccion, usar el ajuste administrativo (concepto 14), ya habilitado para `B2`.
+
+## Reporte de revision pendiente tras aplicar movimientos (2026-11-27)
+
+### Problema
+
+`POST /v1/afiliado/aplicar-bdisssspea-lote` aplicaba los movimientos, finalizaba la bitacora y
+despues generaba los conceptos 1, 3, 4 y 5 del **reporte de revision**. Si esa generacion
+fallaba, el endpoint respondia 500 y el usuario podia interpretar que la aplicacion no ocurrio
+y reintentarla.
+
+### Cambio
+
+- `AplicarBDIsspeaLoteCommand` captura el fallo del reporte de revision **sin** re-lanzarlo:
+  - `reporteRevisionPendiente = 'NO_DISPONIBLE'` si la QNA ya esta en etapa posterior
+    (`REVISION_MOVIMIENTOS_QNA_NO_DISPONIBLE`).
+  - `reporteRevisionPendiente = 'ERROR'` para cualquier otra causa.
+  - `reporteRevisionMensaje` explica que **los movimientos se aplicaron**, que el **reporte de
+    revision** quedo pendiente y que **no se deben volver a aplicar**.
+  - Se registra en log el error original con `step = reporteRevisionPendiente`, estado, codigo y
+    causa, para diagnostico posterior.
+- La respuesta del endpoint incluye `reporteRevisionPendiente` y `reporteRevisionMensaje`, y el
+  `message` agrega el aviso al texto de exito.
+
+### Contrato resultante
+
+| Situacion | Respuesta |
+| --- | --- |
+| Movimientos aplicados y reporte de revision generado | 200 con `revisionMovimientos` |
+| Movimientos aplicados y reporte de revision pendiente por error | 200 con `reporteRevisionPendiente = ERROR` y mensaje de no reaplicar |
+| Movimientos aplicados y QNA en etapa posterior | 200 con `reporteRevisionPendiente = NO_DISPONIBLE` |
+| Movimientos no aplicados | error como antes |
+
+### Pruebas
+
+`npm run test:revision:movimientos` -> `REVISION_MOVIMIENTOS_OK`:
+
+- Fallo de generacion: el comando resuelve con `reporteRevisionPendiente = ERROR`, mensaje con
+  "movimientos se aplicaron" y "No vuelvas a aplicar", y sin `revisionMovimientos`.
+- QNA `TERMINADO`: resuelve con `reporteRevisionPendiente = NO_DISPONIBLE`.
+- `npx tsc --noEmit` sin errores.
+
+### Pendiente
+
+- Recuperacion del reporte de revision de AMOVEA QNA 20 ya se hizo manualmente (conceptos
+  1/3/4/5). Falta un mecanismo idempotente para re-generar solo el reporte sin reaplicar.

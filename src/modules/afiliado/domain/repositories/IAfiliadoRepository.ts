@@ -20,6 +20,9 @@ export interface AplicarBDIsspeaLoteResult {
   organica3: string;
   periodo: string;
   aplicacionMovimientosFinalizada: boolean;
+  /** Resultado del reporte de revision posterior a la aplicacion de movimientos. */
+  reporteRevisionPendiente?: 'ERROR' | 'NO_DISPONIBLE' | null;
+  reporteRevisionMensaje?: string | null;
   revisionMovimientos?: Array<{
     numeroConcepto: 1 | 3 | 4 | 5;
     operacion: 'INSERT' | 'UPDATE' | 'SIN_CAMBIOS';

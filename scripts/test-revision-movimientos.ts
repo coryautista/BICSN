@@ -260,13 +260,12 @@ const commandRetry = new AplicarBDIsspeaLoteCommand(
   afiliadoRepoFake(resultadoLote(true)),
   new GenerarRevisionMovimientosService(revisionRepoRetry, mssqlPoolFake, qnaRunnerFake('OFICIAL', eventosRetry))
 );
-await assert.rejects(
-  commandRetry.execute({ org0: '04', org1: '24', usuarioId: 'test' }),
-  (error: unknown) => error instanceof RevisionMovimientosGeneracionError
-    && error.code === 'REVISION_MOVIMIENTOS_GENERACION_ERROR'
-    && error.cause instanceof Error
-    && error.cause.message === 'FIREBIRD_TEMPORAL'
-);
+const primerIntento = await commandRetry.execute({ org0: '04', org1: '24', usuarioId: 'test' });
+assert.equal(primerIntento.reporteRevisionPendiente, 'ERROR', 'el reporte de revision debe quedar marcado pendiente');
+assert.match(String(primerIntento.reporteRevisionMensaje), /movimientos se aplicaron/i);
+assert.match(String(primerIntento.reporteRevisionMensaje), /reporte de revision/i);
+assert.match(String(primerIntento.reporteRevisionMensaje), /No vuelvas a aplicar/i);
+assert.deepEqual(primerIntento.revisionMovimientos ?? [], []);
 assert.deepEqual(eventosRetry, ['begin', 'lock', 'estado:OFICIAL', 'rollback']);
 assert.deepEqual(
   (await commandRetry.execute({ org0: '04', org1: '24', usuarioId: 'test' })).revisionMovimientos
@@ -274,6 +273,21 @@ assert.deepEqual(
   ['SIN_CAMBIOS', 'SIN_CAMBIOS', 'SIN_CAMBIOS', 'SIN_CAMBIOS']
 );
 assert.deepEqual(eventosRetry.slice(-4), ['begin', 'lock', 'estado:OFICIAL', 'commit']);
+
+// QNA ya en etapa posterior: los movimientos se informan aplicados con reporte pendiente.
+{
+  const comandoNoDisponible = new AplicarBDIsspeaLoteCommand(
+    afiliadoRepoFake(resultadoLote(true)),
+    new GenerarRevisionMovimientosService(
+      { calcularSaldoAnterior: async () => ({ importes: crearImportesRevision(), registros: 0 }) } as unknown as RevisionRepository,
+      mssqlPoolFake,
+      qnaRunnerFake('TERMINADO'),
+    ),
+  );
+  const salida = await comandoNoDisponible.execute({ org0: '04', org1: '24', usuarioId: 'test' });
+  assert.equal(salida.reporteRevisionPendiente, 'NO_DISPONIBLE');
+  assert.match(String(salida.reporteRevisionMensaje), /etapa posterior/i);
+}
 
 const [loteSource, servicioSource, containerSource, routeSource, workerSource, revisionRepoSource, qnaCommandSource] = await Promise.all([
   readFile(new URL('../src/modules/afiliado/infrastructure/services/AfiliadoBdiSspeaLoteService.ts', import.meta.url), 'utf8'),
