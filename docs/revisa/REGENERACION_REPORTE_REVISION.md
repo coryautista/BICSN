@@ -45,3 +45,21 @@ Componentes:
 
 IAPEMI `04/A2/01/01` 2026 tiene exactamente el hueco (solo 2 y 6-13). Ejecutar la regeneracion
 ahi requiere autorizacion explicita porque escribe en Calidad; aun no se ejecuto.
+
+## Validacion del concepto 3 de IAPEMI (2026-11-27)
+
+El concepto 3 (alta/reingreso) quedo en 0.00 al regenerar. Se comprobo contra las fuentes:
+
+| Consulta (Calidad, solo lectura) | Resultado |
+| --- | --- |
+| `AP_G_FONDOS_ALTBAJ('04','A2','2026','AL')` | 0 registros, todos los fondos en 0 |
+| `AP_G_FONDOS_ALTBAJ('04','A2','2026','BA')` | 0 registros |
+| `AP_G_FONDOS_ALTBAJ('04','A2','2026','LB')` | 0 registros |
+| `HISTORIAL_MOVIMIENTOS_QUIN_IND('2026','04','A2')` | sin filas |
+| `afi.Movimiento` para `04/A2` en `2026-20` | sin movimientos |
+
+Conclusion: **el 0.00 del concepto 3 es correcto**; IAPEMI no tuvo altas ni movimientos en ese
+periodo. Coincide con que la aplicacion de su QNA reporto 0 movimientos aplicados.
+
+Queda como unico valor provisional el **concepto 1 (saldo anterior) en cero**, por falta de
+cierre registrado de la quincena 19.
