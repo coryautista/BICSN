@@ -1013,6 +1013,109 @@ export async function aplicacionesQNARoutes(fastify: FastifyInstance) {
   });
 
   // GET /aplicaciones-qna/periodo-trabajo - Obtiene período de trabajo desde BitacoraAfectacionOrg
+  // GET /aplicaciones-qna/quincena-vigente - QNA de Firebird conciliada con SQL.
+  fastify.get('/quincena-vigente', {
+    preHandler: [requireAuth],
+    schema: {
+      description:
+        'Devuelve la QNA vigente solo si Firebird (AP_G_APLICADO_TIPO) y SQL Server coinciden.',
+      summary: 'QNA vigente conciliada',
+      tags: ['reportes', 'aplicaciones-qna', 'firebird'],
+      security: [{ bearerAuth: [] }],
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean' },
+            data: {
+              type: 'object',
+              properties: {
+                disponible: { type: 'boolean' },
+                motivo: { type: 'string' },
+                periodo: { type: 'string', nullable: true },
+                quincena: { type: 'number', nullable: true },
+                anio: { type: 'number', nullable: true },
+                fechaInicio: { type: 'string', nullable: true },
+                fechaFin: { type: 'string', nullable: true },
+                org0: { type: 'string' },
+                org1: { type: 'string' }
+              }
+            }
+          }
+        },
+        400: { type: 'object' }
+      }
+    }
+  }, async (request, reply) => {
+    const user = (request as any).user;
+    const query = request.query as { org0?: string; org1?: string };
+    const org0 = normalizeClaveOrganica(query.org0 || user?.idOrganica0) || undefined;
+    const org1 = normalizeClaveOrganica(query.org1 || user?.idOrganica1) || undefined;
+
+    if (!org0 || !org1) {
+      return reply.code(400).send({
+        success: false,
+        error: { code: 'MISSING_ORGANICA_KEYS', message: 'No fue posible resolver org0/org1 del usuario.' }
+      });
+    }
+
+    const responderNoDisponible = (motivo: string) => reply.send({
+      success: true,
+      data: { disponible: false, motivo, periodo: null, quincena: null, anio: null, fechaInicio: null, fechaFin: null, org0, org1 },
+      timestamp: new Date().toISOString()
+    });
+
+    // Firebird: fuente de la QNA vigente.
+    let qnaFirebird = '';
+    try {
+      const rows = await executeSelectableProcedure('AP_G_APLICADO_TIPO', [org0, org1, '01', '01'], {
+        alias: 'p',
+        columns: ['p.QUINCENA'],
+        scope: { org0, org1 }
+      });
+      qnaFirebird = String(rows[0]?.QUINCENA ?? '').padStart(4, '0');
+    } catch (error: any) {
+      request.log.warn({ err: error, org0, org1 }, 'No se pudo leer AP_G_APLICADO_TIPO');
+      return responderNoDisponible('FIREBIRD_NO_DISPONIBLE');
+    }
+    if (!/^([0-1]\d|2[0-4])\d{2}$/.test(qnaFirebird)) {
+      return responderNoDisponible('FIREBIRD_INVALIDO');
+    }
+
+    // SQL Server: periodo operativo (bitacora).
+    let periodoSql: string;
+    try {
+      const repository = request.diScope.resolve<IAplicacionesQNARepository>('aplicacionesQNARepo');
+      const periodoSqlData = await repository.obtenerPeriodoTrabajo(org0, org1);
+      periodoSql = String(periodoSqlData.periodo);
+      if (periodoSql !== qnaFirebird) {
+        request.log.warn(
+          { org0, org1, qnaFirebird, periodoSql },
+          'QNA de Firebird y periodo de SQL no coinciden; se reporta no disponible',
+        );
+        return responderNoDisponible('DIFERENCIA_FIREBIRD_SQL');
+      }
+      return reply.send({
+        success: true,
+        data: {
+          disponible: true,
+          motivo: 'COINCIDE',
+          periodo: periodoSqlData.periodo,
+          quincena: periodoSqlData.quincena,
+          anio: periodoSqlData.anio,
+          fechaInicio: periodoSqlData.fechaInicio,
+          fechaFin: periodoSqlData.fechaFin,
+          org0,
+          org1
+        },
+        timestamp: new Date().toISOString()
+      });
+    } catch (error: any) {
+      const noEncontrado = error?.code === 'NOT_FOUND' || error?.statusCode === 404;
+      request.log.warn({ err: error, org0, org1 }, 'Sin periodo operativo en SQL');
+      return responderNoDisponible(noEncontrado ? 'SIN_BITACORA' : 'SQL_NO_DISPONIBLE');
+    }
+  });
   fastify.get('/periodo-trabajo', {
     preHandler: [requireAuth],
     schema: {
