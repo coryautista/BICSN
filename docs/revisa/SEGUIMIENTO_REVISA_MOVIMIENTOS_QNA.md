@@ -285,3 +285,28 @@ permiso y el resto fallaba con `SALDO_ANTERIOR_NO_ENCONTRADO`.
 
 - Recuperar los conceptos 1/3/4/5 de AMOVEA QNA 20 mediante preview, respaldo y autorización,
   sin volver a aplicar movimientos en Firebird.
+
+## Recuperacion AMOVEA QNA 20 (2026) — 2026-11-27
+
+Antes de esta recuperacion faltaban los conceptos 1, 3, 4 y 5 de `04/B2/01/01`, periodo 2026.
+El bloqueo era `SALDO_ANTERIOR_NO_ENCONTRADO` (sin concepto 12 de `1926`).
+
+Acciones:
+
+1. Regla nueva: saldo anterior ausente -> **cero provisional** para todas las entidades y
+   quincenas (`calcularSaldoAnterior`, con log `SALDO_ANTERIOR_PROVISIONAL_CERO`).
+2. Esquemas y rutas REVISA aceptan organicas alfanumericas (`B2`), incluido el ajuste
+   administrativo (concepto 14).
+3. Recuperacion puntual en Calidad con `scripts/recuperar-conceptos-amovea-q20-calidad.sql`:
+   - Concepto 1 (saldo anterior): `0.00` **provisional**.
+   - Concepto 3 (alta/reingreso): importes de `AP_G_FONDOS_ALTBAJ('04','B2','2026','AL')`
+     leidos el 27/11/2026: CAIR 128.21, FRA 288.47, FRE 1,426.31, FH 22.44, FV 89.75,
+     FAA 320.52, FAE 160.26, FAT 480.78, FAI 0.
+   - Conceptos 4 y 5 (baja y suspension/baja): `0.00` (el procedimiento devolvio 0 registros).
+   - `Usuario = RECUPERACION_AMOVEA_Q20`, `LiquidacionSnapshotId = 10008`.
+   - Respaldo: `conciliacion.BAK_AmoB2_2026_Conceptos_20261127` (9 filas).
+   - Ensayo `ROLLBACK` y ejecucion con `COMMIT`; verificados los 13 conceptos vigentes.
+
+Advertencia: el concepto 1 es provisional y los importes de 3/4/5 se calcularon con datos
+vigentes al 27/11/2026, no con una foto historica de la aplicacion. Deben conciliarse; si se
+requiere correccion, usar el ajuste administrativo (concepto 14), ya habilitado para `B2`.
