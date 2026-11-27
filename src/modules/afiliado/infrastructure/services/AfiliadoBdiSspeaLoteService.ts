@@ -2,7 +2,7 @@ import { getPool, sql } from '../../../../db/mssql.js';
 import { getMovimientosByAfiliadoId } from '../../../movimiento/movimiento.repo.js';
 import { migrarMovimientoAFirebird } from '../firebird/FirebirdMovimientoService.js';
 import { getAfiliadoById } from './AfiliadoPersistenceService.js';
-import { consumirCategoriasAutorizadas, inactivarVigentesDeBajasAplicadas } from './AfiliadoOrgVigenteLifecycleService.js';
+import { asegurarVigentesDeAltasAplicadas, consumirCategoriasAutorizadas, inactivarVigentesDeBajasAplicadas } from './AfiliadoOrgVigenteLifecycleService.js';
 import type { ResultadoMigracionFirebird } from '../firebird/FirebirdMovimientoService.js';
 import type { Movimiento } from '../../../movimiento/movimiento.repo.js';
 import pino from 'pino';
@@ -194,6 +194,9 @@ export async function actualizarAfiliadoAplicadoBdiSspea(params: {
       `);
 
     await inactivarVigentesDeBajasAplicadas(
+      transaction, params.resultadosMovimientos, params.movimientos, params.usuarioId, params.afiliadoId
+    );
+    await asegurarVigentesDeAltasAplicadas(
       transaction, params.resultadosMovimientos, params.movimientos, params.usuarioId, params.afiliadoId
     );
     await transaction.commit();

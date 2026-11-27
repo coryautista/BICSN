@@ -105,6 +105,7 @@
     "test:afiliado:bdisspea:organicas": "tsx scripts/test-afiliado-bdisspea-organicas.ts",
     "test:historial:fecha-aplicacion": "tsx scripts/test-historial-fecha-aplicacion.ts",
     "test:historial:tipos": "tsx scripts/test-historial-tipos-permitidos.ts",
+    "verify:alta:vigente:rollback": "tsx scripts/verificar-alta-aplicada-vigente-rollback.ts",
     "verify:qna:captura:alfanumerica": "tsx scripts/verify-qna-captura-calidad-alfanumerica.ts",
     "audit:afi:secuencias": "tsx scripts/auditar-secuencias-afi.ts",
     "test:liquidacion-qna": "tsx scripts/test-liquidacion-qna-contracts.ts",

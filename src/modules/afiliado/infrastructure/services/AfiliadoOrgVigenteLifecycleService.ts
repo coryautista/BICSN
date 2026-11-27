@@ -208,6 +208,177 @@ export async function consumirCategoriasAutorizadas(
   }
 }
 
+/** Aplica la sincronizacion de altas a los resultados confirmados por Firebird. */
+export async function asegurarVigentesDeAltasAplicadas(
+  executor: Transaction,
+  resultados: ResultadoMigracionFirebird[],
+  movimientos: Movimiento[],
+  actor: string,
+  afiliadoId: number,
+): Promise<void> {
+  for (const resultado of resultados) {
+    if (!resultado.exito || Number(resultado.tipoMovimientoId) !== 1) continue;
+    const datos = resultado.parametersUsed;
+    if (!datos || !Number.isInteger(Number(datos.interno)) || Number(datos.interno) <= 0
+      || !datos.org0 || !datos.org1 || !('org2' in datos) || !('org3' in datos)) {
+      throw new Error('ALTA_ORGANICA_APLICADA_NO_DETERMINABLE');
+    }
+    const movimiento = movimientos.find((m) => m.id === resultado.movimientoId);
+    if (!movimiento) throw new Error('ALTA_MOVIMIENTO_NO_ENCONTRADO');
+
+    const afiliadoOrg = await (await getPool()).request()
+      .input('afiliadoId', sql.Int, afiliadoId)
+      .input('org0', sql.VarChar(30), datos.org0)
+      .input('org1', sql.VarChar(30), datos.org1)
+      .input('org2', sql.VarChar(30), datos.org2)
+      .input('org3', sql.VarChar(30), datos.org3)
+      .query(`
+        SELECT TOP 1 id FROM afi.AfiliadoOrg
+         WHERE afiliadoId = @afiliadoId
+           AND ISNULL(claveOrganica0, '') = @org0
+           AND ISNULL(claveOrganica1, '') = @org1
+           AND ISNULL(claveOrganica2, '') = @org2
+           AND ISNULL(claveOrganica3, '') = @org3
+         ORDER BY id DESC;
+      `);
+    const afiliadoOrgId = afiliadoOrg.recordset[0]?.id;
+    if (afiliadoOrgId == null) {
+      throw new Error('ALTA_RELACION_ORGANICA_NO_ENCONTRADA');
+    }
+
+    const salida = await asegurarVigentePorAltaAplicada(executor, {
+      afiliadoId,
+      afiliadoOrgId: Number(afiliadoOrgId),
+      interno: Number(datos.interno),
+      org0: String(datos.org0),
+      org1: String(datos.org1),
+      org2: String(datos.org2),
+      org3: String(datos.org3),
+      fechaInicio: (movimiento as any).fechaMovimiento ?? null,
+      actor,
+    });
+    if (salida.motivo === 'INCOMPATIBLE') {
+      throw new Error(
+        'VIGENTE_ACTIVA_INCOMPATIBLE: existe una relacion activa distinta para el interno y organica aplicados',
+      );
+    }
+  }
+}
+
+export interface AsegurarVigentePorAltaParams {
+  afiliadoId: number;
+  afiliadoOrgId: number;
+  interno: number;
+  org0: string;
+  org1: string;
+  org2: string;
+  org3: string;
+  fechaInicio: string | Date | null;
+  actor: string;
+}
+
+/**
+ * Crea la relacion vigente de un alta ya confirmada en Firebird.
+ * Idempotente: si ya existe una ACTIVA equivalente no inserta otra; si existe
+ * una incompatible falla para no sustituir datos en silencio. Sin categoria en
+ * la relacion de origen guarda el interno y deja la vigente pendiente.
+ */
+export async function asegurarVigentePorAltaAplicada(
+  transaction: Transaction,
+  params: AsegurarVigentePorAltaParams,
+): Promise<{ afiliadoOrgVigenteId: number | null; inserted: boolean; motivo?: string }> {
+  const fechaInicio = params.fechaInicio ? new Date(params.fechaInicio) : null;
+  const request = new sql.Request(transaction)
+    .input('afiliadoId', sql.Int, params.afiliadoId)
+    .input('afiliadoOrgId', sql.BigInt, params.afiliadoOrgId)
+    .input('interno', sql.Int, params.interno)
+    .input('org0', sql.VarChar(30), params.org0)
+    .input('org1', sql.VarChar(30), params.org1)
+    .input('org2', sql.VarChar(30), params.org2)
+    .input('org3', sql.VarChar(30), params.org3)
+    .input('actor', sql.NVarChar(100), params.actor)
+    .input('fechaInicio', sql.Date, fechaInicio);
+
+  const result = await request.query(`
+    SET NOCOUNT ON;
+    EXEC sys.sp_set_session_context @key = N'CategoriaPuestoFechaEfectiva', @value = @fechaInicio;
+    EXEC sys.sp_set_session_context @key = N'CategoriaPuestoMotivo', @value = N'Alta aplicada: se registra la relacion vigente';
+    EXEC sys.sp_set_session_context @key = N'CategoriaPuestoActor', @value = @actor;
+    DECLARE @operacion UNIQUEIDENTIFIER = NEWID();
+    EXEC sys.sp_set_session_context @key = N'CategoriaPuestoOperacionUuid', @value = @operacion;
+
+    UPDATE afi.Afiliado
+       SET interno = @interno, updatedAt = SYSUTCDATETIME()
+     WHERE id = @afiliadoId
+       AND (interno IS NULL OR interno = 0 OR interno = @interno);
+
+    UPDATE afi.AfiliadoOrg
+       SET interno = @interno, updatedAt = SYSUTCDATETIME()
+     WHERE id = @afiliadoOrgId
+       AND afiliadoId = @afiliadoId
+       AND ISNULL(claveOrganica0, '') = @org0
+       AND ISNULL(claveOrganica1, '') = @org1
+       AND ISNULL(claveOrganica2, '') = @org2
+       AND ISNULL(claveOrganica3, '') = @org3
+       AND (interno IS NULL OR interno = 0 OR interno = @interno);
+
+    DECLARE @categoria BIGINT, @sueldo DECIMAL(19,6), @porcentaje DECIMAL(19,4), @bc VARCHAR(30);
+    SELECT TOP 1 @categoria = CategoriaPuestoOrgId, @sueldo = sueldo, @porcentaje = porcentaje, @bc = bc
+      FROM afi.AfiliadoOrg
+     WHERE id = @afiliadoOrgId AND afiliadoId = @afiliadoId;
+
+    DECLARE @existente BIGINT, @existenteAfiliado INT, @existenteCategoria BIGINT;
+    SELECT TOP 1 @existente = AfiliadoOrgVigenteId, @existenteAfiliado = AfiliadoId,
+                  @existenteCategoria = CategoriaPuestoOrgId
+      FROM afi.AfiliadoOrgVigente WITH (UPDLOCK, HOLDLOCK)
+     WHERE Estado = 'ACTIVA'
+       AND Interno = @interno
+       AND ISNULL(ClaveOrganica0, '') = @org0
+       AND ISNULL(ClaveOrganica1, '') = @org1
+       AND ISNULL(ClaveOrganica2, '') = @org2
+       AND ISNULL(ClaveOrganica3, '') = @org3;
+
+    IF @existente IS NOT NULL
+    BEGIN
+      IF @existenteAfiliado = @afiliadoId AND (@categoria IS NULL OR @existenteCategoria = @categoria)
+        SELECT @existente AS id, 0 AS inserted, 'YA_EXISTE' AS motivo;
+      ELSE
+        SELECT CAST(NULL AS BIGINT) AS id, 0 AS inserted, 'INCOMPATIBLE' AS motivo;
+      RETURN;
+    END;
+
+    IF @categoria IS NULL
+    BEGIN
+      SELECT CAST(NULL AS BIGINT) AS id, 0 AS inserted, 'SIN_CATEGORIA' AS motivo;
+      RETURN;
+    END;
+
+    DECLARE @ids TABLE (id BIGINT);
+    INSERT INTO afi.AfiliadoOrgVigente (
+      AfiliadoId, Interno, ClaveOrganica0, ClaveOrganica1, ClaveOrganica2, ClaveOrganica3,
+      CategoriaPuestoOrgId, SueldoBrutoMensual, Porcentaje, Bc, Estado, FechaInicio,
+      AfiliadoOrgIdOrigen, CreatedAt, CreatedBy
+    )
+    OUTPUT INSERTED.AfiliadoOrgVigenteId INTO @ids (id)
+    VALUES (
+      @afiliadoId, @interno, @org0, @org1, @org2, @org3,
+      @categoria, @sueldo, @porcentaje, @bc, 'ACTIVA', @fechaInicio,
+      @afiliadoOrgId, SYSUTCDATETIME(), @actor
+    );
+
+    SELECT TOP 1 id, 1 AS inserted, NULL AS motivo FROM @ids;
+  `);
+
+  const row = result.recordset[0] ?? {};
+  const salida = {
+    afiliadoOrgVigenteId: row.id == null ? null : Number(row.id),
+    inserted: Number(row.inserted ?? 0) === 1,
+    motivo: row.motivo == null ? undefined : String(row.motivo),
+  };
+  logger.info({ ...params, ...salida }, 'Alta aplicada: sincronizacion de relacion vigente');
+  return salida;
+}
+
 export interface ReactivarVigenteParams {
   interno: number;
   org0: string;

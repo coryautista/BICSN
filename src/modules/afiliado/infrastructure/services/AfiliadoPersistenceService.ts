@@ -58,15 +58,6 @@ export async function actualizarInternoAfiliado(
         WHERE id = @afiliadoId
       `);
 
-    await p.request()
-      .input('afiliadoId', sql.Int, afiliadoId)
-      .input('interno', sql.Int, interno)
-      .query(`
-        UPDATE afi.AfiliadoOrg
-        SET interno = @interno, updatedAt = SYSUTCDATETIME()
-        WHERE afiliadoId = @afiliadoId AND interno IS NULL
-      `);
-
     const rowsAffected = result.rowsAffected[0] || 0;
 
     if (rowsAffected === 0) {
