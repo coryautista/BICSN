@@ -68,3 +68,29 @@ La credencial de `04/B2` estaba cifrada con una clave distinta a la de Produccio
 
 Nota de seguridad: al re-cifrar se uso la contrasena proporcionada por el usuario; conviene
 rotarla en Firebird si se compartio por canales no seguros.
+
+
+## IAPEMI en Produccion (2026-11-27)
+
+- Usuarios `Responsable_IAPEMI` y `Captura_IAPEMI` **ya existian** desde el 27/11 06:16,
+  activos, correo confirmado y con login correcto (456 y 448 caracteres de token).
+- `POST /v1/aplicaciones-qna/sincronizar-periodo-trabajo` con `Responsable_IAPEMI` -> 200.
+- Bitacora creada: `AfectacionId 20070`, `AFILIADOS / 04 / A2 / 01 / 01`, 2026, **Q23**,
+  `APLICAR`.
+- `GET /v1/aplicaciones-qna/quincena-vigente` -> `disponible: true`, periodo **2326**,
+  01–15 dic 2026.
+
+Estado de bitacoras en Produccion tras la alineacion:
+
+| Organica | Quincena | Origen |
+| --- | --- | --- |
+| 04/B1 UNITI | 2326 | sincronizada 27/11 07:01 |
+| 04/B2 AMOVEA | 2226 | sincronizada 27/11 08:05 (tras reparar credencial) |
+| 04/A2 IAPEMI | 2326 | sincronizada 27/11 15:59 |
+
+Observacion a verificar: en `AfectacionId 20070` la columna `Usuario` registra el id de
+`Captura_IAPEMI` (68D77F11...) aunque la sincronizacion se ejecuto con el token de
+`Responsable_IAPEMI` (sub 5093CA31...). Conviene revisar el origen de ese campo en
+`afec.usp_RegistrarAfectacionOrg`.
+
+Pendiente: AGEEA (`04/B0`) sigue sin bitacora en Produccion.
