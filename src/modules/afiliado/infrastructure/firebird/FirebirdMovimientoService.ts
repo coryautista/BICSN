@@ -214,6 +214,20 @@ export async function obtenerInterno(afiliadoId: number, scope: FirebirdScope): 
       throw error;
     }
     
+    // El interno recien creado debe quedar en SQL para que la relacion y los
+    // movimientos posteriores lo usen (antes solo se devolvia en memoria).
+    if (interno && interno > 0) {
+      try {
+        await actualizarInternoAfiliado(afiliadoId, interno);
+      } catch (errorUpdate: any) {
+        logger.error({
+          ...logContext,
+          interno,
+          error: errorUpdate?.message
+        }, 'Error al guardar INTERNO generado en SQL Server, pero se retornará para el movimiento');
+      }
+    }
+
     logger.info({ ...logContext, interno }, 'INTERNO generado desde DP_EDITA_PERSONAL');
     return interno;
   } catch (error: any) {
