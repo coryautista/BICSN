@@ -54,3 +54,29 @@ de reconciliacion con ROLLBACK.
 
 - No se valida la ejecucion real contra Firebird (no es reversible desde SQL).
 - `npx tsc --noEmit` y `test:revision:movimientos` en verde.
+
+## Decision de cobertura (2026-11-27)
+
+Se acepta la cobertura actual: los 8 casos con **ROLLBACK** en Calidad cubren la logica SQL de
+sincronizacion (interno, relacion vigente, historico, idempotencia, incompatible, sin categoria,
+otra orgánica y ausencia de persistencia).
+
+**No se crean altas sinteticas para aplicar en Firebird**: aplicar un movimiento escribe la
+persona en el padron real y no se revierte desde SQL Server; borrar despues el afiliado en SQL
+dejaria la persona en Firebird.
+
+### Como se cerrara la validacion real
+
+En la primera alta real que deba aplicarse en Calidad:
+
+1. Antes: registrar `afi.Afiliado.interno`, `afi.AfiliadoOrg.interno` y la ausencia de
+   `AfiliadoOrgVigente` del afiliado.
+2. Aplicar los movimientos.
+3. Verificar: interno en ambas tablas, una sola relacion vigente `ACTIVA` con `FechaInicio`
+   igual a `Movimiento.fechaMovimiento`, un historico de categoria y ausencia de duplicados.
+4. Si algo no coincide, reconciliar con el script documentado y registrar el hallazgo.
+
+### Riesgo aceptado
+
+Un fallo de sincronizacion no cubierto por las pruebas apareceria en ese primer alta real y se
+detectaria en la verificacion posterior, no antes.
