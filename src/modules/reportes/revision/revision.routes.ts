@@ -4,6 +4,7 @@ import { normalizeClaveOrganica } from '../../../utils/organica.js';
 import { ObtenerReporteRevisionQuery } from './application/queries/ObtenerReporteRevisionQuery.js';
 import { ObtenerRevisionPorAfiliadoQuery } from './application/queries/ObtenerRevisionPorAfiliadoQuery.js';
 import { GuardarAjusteRevisionCommand } from './application/commands/GuardarAjusteRevisionCommand.js';
+import type { RegenerarReporteRevisionService } from './application/RegenerarReporteRevisionService.js';
 import {
   GuardarAjusteRevisionBodySchema,
   ReporteRevisionQuery,
@@ -151,6 +152,54 @@ export async function revisionRoutes(fastify: FastifyInstance) {
     }
   });
 
+  fastify.post('/regenerar', {
+    preHandler: [requireAuth, requireRole('admin')],
+    schema: {
+      description:
+        'Completa los conceptos 1, 3, 4 y 5 faltantes del reporte de revision, sin aplicar movimientos.',
+      summary: 'Regenerar el reporte de revision (solo conceptos faltantes)',
+      tags: ['reportes', 'revision'],
+      security: [{ bearerAuth: [] }],
+      body: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['periodo', 'org0', 'org1', 'confirmar'],
+        properties: {
+          periodo: { type: 'string', pattern: '^(0[1-9]|1[0-9]|2[0-4])[0-9]{2}$', description: 'Periodo QQAA.' },
+          org0: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+          org1: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+          org2: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+          org3: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+          confirmar: { type: 'boolean' }
+        }
+      }
+    }
+  }, async (request, reply) => {
+    const body = request.body as { periodo: string; org0: string; org1: string; org2?: string; org3?: string; confirmar?: boolean };
+    if (body.confirmar !== true) {
+      return reply.code(400).send({ ok: false, error: { code: 'CONFIRMACION_REQUERIDA', message: 'Debes confirmar la regeneracion del reporte de revision.' } });
+    }
+    const user = (request as any).user;
+    const usuarioId = String(user?.sub || user?.id || '').trim();
+    if (!usuarioId) {
+      return reply.code(400).send({ ok: false, error: { code: 'USUARIO_REQUERIDO', message: 'No fue posible identificar al usuario.' } });
+    }
+    const org0 = normalizeClaveOrganica(body.org0) ?? '';
+    const org1 = normalizeClaveOrganica(body.org1) ?? '';
+    const org2 = normalizeClaveOrganica(body.org2 ?? '01') ?? '';
+    const org3 = normalizeClaveOrganica(body.org3 ?? '01') ?? '';
+    if (org2 !== '01' || org3 !== '01') {
+      return reply.code(400).send({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'REVISA solo admite org2 y org3 con valor 01.' } });
+    }
+    try {
+      const servicio = request.diScope.resolve<RegenerarReporteRevisionService>('regenerarReporteRevisionService');
+      const resultado = await servicio.ejecutar({ org0, org1, org2, org3, periodo: body.periodo, usuarioId });
+      return reply.send({ ok: true, data: resultado });
+    } catch (error: any) {
+      request.log.error({ err: error, org0, org1, periodo: body.periodo }, 'Fallo al regenerar el reporte de revision');
+      return reply.code(500).send({ ok: false, error: { code: 'REPORTE_REVISION_REGENERACION_ERROR', message: 'No fue posible completar el reporte de revision.' } });
+    }
+  });
   fastify.get('/', {
     preHandler: [requireAuth],
     schema: {

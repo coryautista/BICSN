@@ -525,6 +525,7 @@ import {
   GenerarRevisionMovimientosService,
   defaultRevisionMovimientosQnaRunner
 } from '../modules/reportes/revision/application/GenerarRevisionMovimientosService.js';
+import { RegenerarReporteRevisionService } from '../modules/reportes/revision/application/RegenerarReporteRevisionService.js';
 import { ObtenerReporteRevisionQuery } from '../modules/reportes/revision/application/queries/ObtenerReporteRevisionQuery.js';
 import { ObtenerRevisionPorAfiliadoQuery } from '../modules/reportes/revision/application/queries/ObtenerRevisionPorAfiliadoQuery.js';
 import { RevisionPorAfiliadoRepository } from '../modules/reportes/revision/infrastructure/persistence/RevisionPorAfiliadoRepository.js';
@@ -567,6 +568,7 @@ container.register({
   revisionWorker: asClass(RevisionWorker).singleton(),
   revisionMovimientosQnaRunner: asValue(defaultRevisionMovimientosQnaRunner),
   generarRevisionMovimientosService: asClass(GenerarRevisionMovimientosService).scoped(),
+  regenerarReporteRevisionService: asClass(RegenerarReporteRevisionService).scoped(),
   
   // ============================================================================
   // AUTH MODULE

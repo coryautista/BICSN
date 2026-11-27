@@ -490,6 +490,34 @@ export class RevisionRepository {
     return { importes: this.mapearImportes(row), registros: Number(row.REGISTROS || 0) };
   }
 
+  /** Conceptos vigentes (activos) del reporte para el alcance indicado. */
+  async obtenerConceptosVigentes(parametros: ParametrosReporteRevision): Promise<Array<{
+    numeroConcepto: number;
+    liquidacionSnapshotId: string | null;
+  }>> {
+    const resultado = await this.mssqlPool.request()
+      .input('org0', sql.Char(2), parametros.org0)
+      .input('org1', sql.Char(2), parametros.org1)
+      .input('org2', sql.Char(2), parametros.org2)
+      .input('org3', sql.Char(2), parametros.org3)
+      .input('periodo', sql.Char(4), parametros.periodo)
+      .query(`
+        SELECT c.numeroConcepto,
+               CASE WHEN r.LiquidacionSnapshotId IS NULL THEN NULL
+                    ELSE CONVERT(VARCHAR(30), r.LiquidacionSnapshotId) END AS LiquidacionSnapshotId
+        FROM conciliacion.Revision r
+        INNER JOIN reportes.catalogoRevision c ON c.idcatalogoRevision = r.IdCatalogoRevision
+        WHERE r.Organica0 = @org0 AND r.Organica1 = @org1
+          AND r.Organica2 = @org2 AND r.Organica3 = @org3
+          AND r.Periodo = @periodo AND r.Estatus = 'A' AND c.activo = 1
+        ORDER BY c.numeroConcepto;
+      `);
+    return resultado.recordset.map((row) => ({
+      numeroConcepto: Number(row.numeroConcepto),
+      liquidacionSnapshotId: row.LiquidacionSnapshotId == null ? null : String(row.LiquidacionSnapshotId)
+    }));
+  }
+
   async obtenerReporte(parametros: ParametrosReporteRevision): Promise<ReporteRevision | null> {
     const crearRequest = () => this.mssqlPool.request()
       .input('org0', sql.Char(2), parametros.org0)
