@@ -36,18 +36,41 @@ const SECCIONES: Record<number, { clave: PolizaSeccionClave; titulo: string }> =
 const ORDEN_PRESENTACION = [0, 1, 3, 2, 4];
 
 /**
- * Cuentas contables de intereses moratorios por seccion. El procedimiento no las
+ * Cuentas contables de intereses moratorios. El procedimiento no las
  * devuelve cuando el importe es cero y la poliza debe mostrarlas igualmente
  * (mismo criterio del sistema anterior).
  */
-const CUENTAS_MORATORIOS: Record<number, { cargo: string; abono: string }> = {
-  0: { cargo: '1122-05-150-04024', abono: '2191-150-01-04024' },
-  3: { cargo: '1122-05-276-04024', abono: '2191-276-02-04024' },
-};
+const SEGMENTO_ABONO_MORATORIOS: Record<number, string> = { 0: '01', 3: '02' };
+
+/**
+ * Deriva la cuenta de moratorios de las cuentas de la propia poliza:
+ *   cargo : 1122-05-<fondo>-<entidad>
+ *   abono : 2191-<fondo>-<segmento>-<entidad>
+ * Asi no se fija el sufijo de una entidad concreta (antes 04024 de ISSSSPEA).
+ */
+function cuentasMoratorios(
+  index: number,
+  partidas: PolizaPartida[],
+): { cargo: string; abono: string } | null {
+  const segmentoAbono = SEGMENTO_ABONO_MORATORIOS[index];
+  if (!segmentoAbono) return null;
+  for (const partida of partidas) {
+    const partes = String(partida.cuentas?.[0] ?? '').trim().split('-');
+    if (partes.length !== 4) continue;
+    const fondo = partes[2];
+    const entidad = partes[3];
+    if (!fondo || !entidad) continue;
+    return {
+      cargo: `1122-05-${fondo}-${entidad}`,
+      abono: `2191-${fondo}-${segmentoAbono}-${entidad}`,
+    };
+  }
+  return null;
+}
 
 function agregarMoratorios(index: number, partidas: PolizaPartida[]): void {
   if (partidas.some((partida) => /MORATOR/i.test(partida.nombre))) return;
-  const cuentas = CUENTAS_MORATORIOS[index];
+  const cuentas = cuentasMoratorios(index, partidas);
   if (!cuentas) return;
   partidas.push(
     { orden: partidas.length + 1, cuentas: [cuentas.cargo], nombre: 'INTERESES MORATORIOS', cargo: 0, abono: 0 },

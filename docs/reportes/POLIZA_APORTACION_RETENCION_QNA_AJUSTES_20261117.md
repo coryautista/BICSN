@@ -112,3 +112,21 @@ de CARGO/ABONO queda en blanco. Se aplica a pantalla y al PDF (el PDF captura el
 - Backend `tsc --noEmit` y Admin `typecheck`/`eslint` sin errores.
 - Deploy Calidad: backend `BICSN-calidad-20261123T031010Z.tar.gz` (constante presente en dist) y
   Admin con `INTERESES MORATORIOS` y la comparacion numerica en el chunk de Reportes.
+
+
+## Cuentas de moratorios derivadas de la poliza (2026-11-27)
+
+Antes las dos filas de moratorios usaban cuentas fijas terminadas en `04024` (sufijo de
+ISSSSPEA), lo que habria mostrado la entidad equivocada en polizas de otras organicas.
+
+Ahora la cuenta se **deriva de las cuentas que el procedimiento ya devuelve** para esa poliza:
+
+- cargo: `1122-05-<fondo>-<entidad>`
+- abono: `2191-<fondo>-<segmento>-<entidad>`
+
+`<fondo>` y `<entidad>` se toman de una partida existente (posiciones 3 y 4 de la cuenta), y
+`<segmento>` es `01` para ahorro y `02` para vivienda, segun la estructura del sistema
+anterior. Si la poliza no trae cuentas de origen, **no se inventan** filas de moratorios.
+
+Pruebas agregadas en `test:reportes:poliza`: entidad distinta a ISSSSPEA conserva su sufijo y
+sin cuentas de origen no se generan filas.

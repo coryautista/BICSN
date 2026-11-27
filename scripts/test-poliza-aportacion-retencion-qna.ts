@@ -140,6 +140,51 @@ assert.equal(polizas[0].totalAbono, 169751.22);
 assert.equal(polizas[2].totalCargo, 23708.59);
 assert.equal(polizas[2].totalAbono, 23708.59);
 
+// La cuenta de moratorios se deriva de la poliza: otra entidad conserva su sufijo.
+{
+  const otraEntidad = mapearPolizas([
+    { MOVCUENTA: '1122-01-150-0B2X', MOVCARGO: 10, MOVABONO: 0, MOVCONCEPTO: 'FONDO DE AHORRO' },
+    { MOVCUENTA: null, MOVCARGO: null, MOVABONO: null, MOVCONCEPTO: null },
+    { MOVCUENTA: '1122-01-212-0B2X', MOVCARGO: 5, MOVABONO: 0, MOVCONCEPTO: 'F.PRESTACIONES ECONOMICAS' },
+    { MOVCUENTA: null, MOVCARGO: null, MOVABONO: null, MOVCONCEPTO: null },
+    { MOVCUENTA: '1122-01-012-0B2X', MOVCARGO: 2, MOVABONO: 0, MOVCONCEPTO: 'C.A.I.R.' },
+    { MOVCUENTA: null, MOVCARGO: null, MOVABONO: null, MOVCONCEPTO: null },
+    { MOVCUENTA: '1122-01-276-0B2X', MOVCARGO: 3, MOVABONO: 0, MOVCONCEPTO: 'FONDO DE VIVIENDA' },
+  ]);
+  const ahorro = otraEntidad.find((poliza) => poliza.clave === 'FONDO_AHORRO');
+  const moratoriosAhorro = ahorro?.partidas.filter((partida) => /MORATOR/i.test(partida.nombre)) ?? [];
+  assert.deepEqual(
+    moratoriosAhorro.map((partida) => partida.cuentas[0]),
+    ['1122-05-150-0B2X', '2191-150-01-0B2X'],
+  );
+  const vivienda = otraEntidad.find((poliza) => poliza.clave === 'FONDO_VIVIENDA');
+  const moratoriosVivienda = vivienda?.partidas.filter((partida) => /MORATOR/i.test(partida.nombre)) ?? [];
+  assert.deepEqual(
+    moratoriosVivienda.map((partida) => partida.cuentas[0]),
+    ['1122-05-276-0B2X', '2191-276-02-0B2X'],
+  );
+}
+
+// Sin cuentas de origen no se inventan cuentas de moratorios.
+{
+  const sinCuentas = mapearPolizas([
+    { MOVCUENTA: null, MOVCARGO: 0, MOVABONO: 0, MOVCONCEPTO: 'FONDO DE AHORRO' },
+    { MOVCUENTA: null, MOVCARGO: null, MOVABONO: null, MOVCONCEPTO: null },
+    { MOVCUENTA: null, MOVCARGO: 0, MOVABONO: 0, MOVCONCEPTO: 'F.PRESTACIONES ECONOMICAS' },
+    { MOVCUENTA: null, MOVCARGO: null, MOVABONO: null, MOVCONCEPTO: null },
+    { MOVCUENTA: null, MOVCARGO: 0, MOVABONO: 0, MOVCONCEPTO: 'C.A.I.R.' },
+    { MOVCUENTA: null, MOVCARGO: null, MOVABONO: null, MOVCONCEPTO: null },
+    { MOVCUENTA: null, MOVCARGO: 0, MOVABONO: 0, MOVCONCEPTO: 'FONDO DE VIVIENDA' },
+  ]);
+  for (const poliza of sinCuentas) {
+    assert.equal(
+      poliza.partidas.filter((partida) => /MORATOR/i.test(partida.nombre)).length,
+      0,
+      'no debe inventar cuentas de moratorios',
+    );
+  }
+}
+
 // Si el procedimiento ya trae moratorios con importe, no se agregan filas extra.
 const conMoratorios = mapearPolizas([
   { MOVCUENTA: '1122-01-150-04024', MOVCARGO: 100, MOVABONO: 0, MOVCONCEPTO: 'FONDO DE AHORRO' },
