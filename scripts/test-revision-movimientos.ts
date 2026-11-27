@@ -12,6 +12,7 @@ import {
 } from '../src/modules/reportes/revision/application/GenerarRevisionMovimientosService.js';
 import { crearImportesRevision } from '../src/modules/reportes/revision/domain/Revision.types.js';
 import type { RevisionRepository } from '../src/modules/reportes/revision/infrastructure/persistence/RevisionRepository.js';
+import { RevisionRepository as RevisionRepositoryReal } from '../src/modules/reportes/revision/infrastructure/persistence/RevisionRepository.js';
 import { resolverEntidadIdBitacora } from '../src/modules/afiliado/infrastructure/services/AfiliadoBdiSspeaLoteService.js';
 
 function resultadoLote(
@@ -39,6 +40,32 @@ function resultadoLote(
 }
 
 const mssqlPoolFake = {} as ConnectionPool;
+
+// Saldo anterior ausente: cero provisional (cualquier entidad y periodo).
+{
+  const poolSinSaldo = {
+    request: () => ({
+      input: () => poolSinSaldo.request(),
+      query: async () => ({ recordset: [] })
+    })
+  } as unknown as ConnectionPool;
+  const repo = new RevisionRepositoryReal(poolSinSaldo);
+  const saldo = await repo.calcularSaldoAnterior({
+    idRevisionTarea: 0,
+    org0: '04',
+    org1: 'B2',
+    org2: '01',
+    org3: '01',
+    periodo: '2026',
+    usuarioId: 'test',
+    intentos: 0,
+    claimToken: '',
+    liquidacionSnapshotId: null
+  });
+  assert.equal(saldo.provisional, true, 'debe marcar saldo provisional');
+  assert.equal(saldo.registros, 0);
+  assert.deepEqual(saldo.importes, crearImportesRevision());
+}
 
 assert.equal(resolverEntidadIdBitacora(null), 1);
 assert.equal(resolverEntidadIdBitacora(undefined), 1);

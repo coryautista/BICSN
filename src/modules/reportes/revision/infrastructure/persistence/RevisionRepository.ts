@@ -195,7 +195,9 @@ export class RevisionRepository {
     };
   }
 
-  async calcularSaldoAnterior(tarea: RevisionTarea): Promise<{ importes: ImportesRevision; registros: number }> {
+  async calcularSaldoAnterior(
+    tarea: RevisionTarea,
+  ): Promise<{ importes: ImportesRevision; registros: number; provisional?: boolean }> {
     const periodoAnterior = this.obtenerPeriodoAnterior(tarea.periodo);
     const resultado = await this.mssqlPool.request()
       .input('org0', sql.Char(2), tarea.org0)
@@ -215,10 +217,12 @@ export class RevisionRepository {
       `);
 
     if (resultado.recordset.length === 0) {
-      if (tarea.periodo === '1426') {
-        return { importes: crearImportesRevision(), registros: 0 };
-      }
-      throw new Error(`SALDO_ANTERIOR_NO_ENCONTRADO: no existe concepto 12 para ${periodoAnterior}`);
+      // Sin antecedente registrado: se continua con saldo provisional en cero.
+      // Queda registrado para conciliacion posterior; no impide el flujo quincenal.
+      console.warn(
+        `[revision] SALDO_ANTERIOR_PROVISIONAL_CERO org=${tarea.org0}/${tarea.org1} periodo=${tarea.periodo} anterior=${periodoAnterior}`,
+      );
+      return { importes: crearImportesRevision(), registros: 0, provisional: true };
     }
     return { importes: this.mapearImportes(resultado.recordset[0]), registros: 1 };
   }

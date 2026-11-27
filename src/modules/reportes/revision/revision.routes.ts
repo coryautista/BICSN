@@ -24,10 +24,10 @@ export async function revisionRoutes(fastify: FastifyInstance) {
         required: ['periodo', 'org0', 'org1', 'cair', 'fra', 'fre', 'fh', 'fv', 'faa', 'fae', 'fat', 'fai'],
         properties: {
           periodo: { type: 'string', pattern: '^(0[1-9]|1[0-9]|2[0-4])\\d{2}$' },
-          org0: { type: 'string', pattern: '^\\d{1,2}$' },
-          org1: { type: 'string', pattern: '^\\d{1,2}$' },
-          org2: { type: 'string', pattern: '^\\d{1,2}$', default: '01' },
-          org3: { type: 'string', pattern: '^\\d{1,2}$', default: '01' },
+          org0: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+          org1: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+          org2: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$', default: '01' },
+          org3: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$', default: '01' },
           cair: { type: 'number', multipleOf: 0.01 },
           fra: { type: 'number', multipleOf: 0.01 },
           fre: { type: 'number', multipleOf: 0.01 },
@@ -163,10 +163,10 @@ export async function revisionRoutes(fastify: FastifyInstance) {
         required: ['periodo'],
         properties: {
           periodo: { type: 'string', pattern: '^(0[1-9]|1[0-9]|2[0-4])\\d{2}$', description: 'Período QQAA.' },
-          org0: { type: 'string', pattern: '^\\d{1,2}$' },
-          org1: { type: 'string', pattern: '^\\d{1,2}$' },
-          org2: { type: 'string', pattern: '^\\d{1,2}$' },
-          org3: { type: 'string', pattern: '^\\d{1,2}$' }
+          org0: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+          org1: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+          org2: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+          org3: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' }
         }
       }
     }
@@ -238,10 +238,10 @@ export async function revisionRoutes(fastify: FastifyInstance) {
         required: ['periodo'],
         properties: {
           periodo: { type: 'string', pattern: '^(0[1-9]|1[0-9]|2[0-4])\\d{2}$', description: 'Período QQAA.' },
-          org0: { type: 'string', pattern: '^\\d{1,2}$' },
-          org1: { type: 'string', pattern: '^\\d{1,2}$' },
-          org2: { type: 'string', pattern: '^\\d{1,2}$' },
-          org3: { type: 'string', pattern: '^\\d{1,2}$' }
+          org0: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+          org1: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+          org2: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' },
+          org3: { type: 'string', pattern: '^[A-Za-z0-9]{1,2}$' }
         }
       }
     }

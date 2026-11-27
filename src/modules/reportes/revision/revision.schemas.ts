@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-const claveOrganica = z.string().regex(/^\d{1,2}$/).transform((value) => value.padStart(2, '0'));
+const claveOrganica = z
+  .string()
+  .regex(/^[A-Za-z0-9]{1,2}$/)
+  .transform((value) => value.trim().toUpperCase().padStart(2, '0'));
 
 export const ReporteRevisionQuerySchema = z.object({
   periodo: z.string()

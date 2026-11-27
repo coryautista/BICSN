@@ -246,3 +246,42 @@ Después de ambas correcciones se completó la aplicación funcional en Desarrol
 - Resolver la asimetría entre la fuente `AP_G_FONDOS_ALTBAJ` por orgánicas 0/1 y la clave REVISA por orgánicas 0-3.
 - No reprocesar períodos históricos sin autorización, alcance y fuentes completas.
 - Ejecutar validación end-to-end con una QNA controlada y bases reales antes de afirmar disponibilidad operativa.
+
+## Regla de saldo anterior ausente (2026-11-27)
+
+### Requisito
+
+Cuando no exista el concepto 12 (Saldo actual) de la quincena anterior para la orgánica y
+período solicitados, la generación de movimientos continúa con un **saldo provisional en
+cero** para **todas las entidades y quincenas**. Antes solo el período `1426` tenía ese
+permiso y el resto fallaba con `SALDO_ANTERIOR_NO_ENCONTRADO`.
+
+### Implementación
+
+- `RevisionRepository.calcularSaldoAnterior`: si no hay antecedente, devuelve los nueve fondos
+  en `0.00` con `provisional: true` y registra
+  `SALDO_ANTERIOR_PROVISIONAL_CERO org=<org0>/<org1> periodo=<periodo> anterior=<periodoAnterior>`
+  en el log del servidor para conciliación posterior.
+- El ajuste administrativo REVISA (`PUT /v1/reportes/revision/ajustes`) y las consultas del
+  reporte aceptan orgánicas **alfanuméricas** (`04/B2`), necesarias para AMOVEA; antes el
+  esquema exigía solo dígitos.
+
+### Efectos
+
+- El flujo quincenal ya no se bloquea por falta de antecedente.
+- El cero es **provisional**: no representa un saldo financiero confirmado. Debe conciliarse
+  y, si corresponde, corregirse con el ajuste administrativo (concepto 14) o un procedimiento
+  específico que conserve histórico.
+- El bloqueo que protege revisiones de QNA `TERMINADO` se mantiene: la recuperación de una
+  quincena ya cerrada requiere intervención específica, no un reintento del lote.
+
+### Pruebas
+
+- `npm run test:revision:movimientos` -> `REVISION_MOVIMIENTOS_OK`, incluye caso de saldo
+  anterior ausente con `B2` (alfanumérica): `provisional = true`, importes en cero.
+- `npx tsc --noEmit` sin errores.
+
+### Pendiente
+
+- Recuperar los conceptos 1/3/4/5 de AMOVEA QNA 20 mediante preview, respaldo y autorización,
+  sin volver a aplicar movimientos en Firebird.
